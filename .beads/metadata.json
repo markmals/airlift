@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "airlift",
+  "project_id": "b12de8fe-1a87-40c3-93db-a1e9b58240d0"
+}
