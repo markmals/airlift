@@ -1,0 +1,62 @@
+[tools]
+tuist = "4.196.1"
+
+[tasks.generate]
+alias = "g"
+description = "Generate the Xcode project from Project.swift"
+run = "tuist generate --no-open"
+
+[tasks.build]
+alias = "b"
+description = "Generate + build the Debug app into .derived-data"
+depends = ["generate"]
+run = "xcodebuild -workspace Airlift.xcworkspace -scheme Airlift -configuration Debug -derivedDataPath .derived-data -quiet build"
+
+[tasks.run]
+alias = "r"
+description = "Build and open the Debug app; pass a video path to open it"
+depends = ["build"]
+run = '''
+open_app() {
+  if [ "$#" -gt 0 ]; then
+    open -a "$PWD/.derived-data/Build/Products/Debug/Airlift.app" "$@"
+  else
+    open "$PWD/.derived-data/Build/Products/Debug/Airlift.app"
+  fi
+}
+open_app "$@"
+'''
+
+[tasks.install]
+description = "Build the Release app and copy it to /Applications"
+depends = ["generate"]
+run = '''
+set -e
+xcodebuild -workspace Airlift.xcworkspace -scheme Airlift -configuration Release -derivedDataPath .derived-data -quiet build
+rm -rf /Applications/Airlift.app
+ditto .derived-data/Build/Products/Release/Airlift.app /Applications/Airlift.app
+echo "installed /Applications/Airlift.app"
+'''
+
+[tasks.test]
+alias = "t"
+description = "Run the Core package's Swift Testing suite"
+run = "swift test --package-path Core"
+
+[tasks.logs]
+description = "Stream the media server's request log (Ctrl-C to stop)"
+run = "log stream --level debug --style compact --predicate 'subsystem == \"me.malstrom.airlift\"'"
+
+[tasks.fmt]
+alias = "f"
+description = "Format Swift sources (swift-format)"
+run = "swift format --in-place --recursive Core macOS Project.swift Tuist.swift"
+
+[tasks.lint]
+alias = "l"
+description = "Lint Swift sources (swift-format lint)"
+run = "swift format lint --strict --recursive Core macOS Project.swift Tuist.swift"
+
+[tasks.clean]
+description = "Remove build artifacts and the generated Tuist project"
+run = "rm -rf .derived-data Derived Core/.build Airlift.xcodeproj Airlift.xcworkspace"

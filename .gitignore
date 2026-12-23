@@ -1,0 +1,14 @@
+# macOS
+.DS_Store
+
+# Editor / IDE
+xcuserdata/
+DerivedData/
+
+# Tuist generates the Xcode project on demand
+*.xcodeproj/
+*.xcworkspace/
+.derived-data/
+.build/
+Derived/
+.tuist/
