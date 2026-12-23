@@ -88,6 +88,11 @@ public struct ReleasePlan: Equatable, Sendable {
     public static let workspace = "apps/apple/Airlift.xcworkspace"
     public static let output = "dist/apple"
     public static let appName = "Airlift"
+    /// Points the Mac app's `AIRLIFT_ENTITLEMENTS` build setting at the entitlements that add
+    /// the remote key's keychain group. Only a build signed by the team, which embeds a
+    /// provisioning profile authorizing the group, can carry them; any other build keeps the
+    /// default, `App.entitlements`.
+    static let teamSignedEntitlements = "AIRLIFT_ENTITLEMENTS=TeamSigned.entitlements"
 
     public let steps: [ReleaseStep]
     /// What the release leaves in `dist/apple` for the next job.
@@ -111,6 +116,32 @@ public struct ReleasePlan: Equatable, Sendable {
         )
     }
 
+    /// A Release archive of the app for `platform`, signed by the team `teamID` to run on this
+    /// Mac. Automatic signing through the Xcode account on this Mac, not an API key, creates the
+    /// development provisioning profile that authorizes `TeamSigned.entitlements`' keychain
+    /// group. Without `build` it keeps `Version.xcconfig`'s build number, since it is never
+    /// uploaded.
+    public static func teamSigned(_ platform: Platform, teamID: String, build: String?)
+        -> ReleasePlan
+    {
+        let archive = archivePath(platform)
+        return ReleasePlan(
+            steps: [
+                .run(
+                    "xcrun",
+                    archiveArguments(platform, archive: archive) + [
+                        "-allowProvisioningUpdates",
+                        "CODE_SIGN_STYLE=Automatic",
+                        "CODE_SIGN_IDENTITY=Apple Development",
+                        "DEVELOPMENT_TEAM=\(teamID)",
+                        teamSignedEntitlements,
+                    ] + (build.map { ["CURRENT_PROJECT_VERSION=\($0)"] } ?? [])
+                )
+            ],
+            artifact: archive
+        )
+    }
+
     /// A signed release for `channel`.
     public static func signed(
         _ channel: Channel,
@@ -124,9 +155,12 @@ public struct ReleasePlan: Equatable, Sendable {
         }
     }
 
-    /// Developer ID: archive and export with the Developer ID certificate from the keychain,
-    /// notarize, staple the app, verify it as Gatekeeper will, and zip the stapled app. The app
-    /// keeps its App Sandbox entitlements; the hardened runtime is added here, for notarization.
+    /// Developer ID: archive with `TeamSigned.entitlements` and automatic signing through the API
+    /// key, export for Developer ID through the key, notarize, staple the app, verify it as
+    /// Gatekeeper will, and zip the stapled app. The export signs with the Developer ID
+    /// certificate and embeds a Developer ID provisioning profile, which authorizes the remote
+    /// key's keychain group. The app keeps its App Sandbox entitlements; the hardened runtime is
+    /// added here, for notarization.
     static func developerID(build: String, credentials: Credentials) -> ReleasePlan {
         let archive = archivePath(.macos)
         let options = "\(output)/ExportOptions.plist"
@@ -143,22 +177,20 @@ public struct ReleasePlan: Equatable, Sendable {
             steps: [
                 .run(
                     "xcrun",
-                    archiveArguments(.macos, archive: archive) + [
-                        "CODE_SIGN_STYLE=Manual",
-                        "CODE_SIGN_IDENTITY=Developer ID Application",
-                        "DEVELOPMENT_TEAM=\(credentials.teamID)",
-                        "ENABLE_HARDENED_RUNTIME=YES",
-                        "OTHER_CODE_SIGN_FLAGS=--timestamp",
-                        "CURRENT_PROJECT_VERSION=\(build)",
-                    ]
+                    archiveArguments(.macos, archive: archive)
+                        + authentication(credentials) + [
+                            "CODE_SIGN_STYLE=Automatic",
+                            "CODE_SIGN_IDENTITY=Apple Development",
+                            "DEVELOPMENT_TEAM=\(credentials.teamID)",
+                            teamSignedEntitlements,
+                            "ENABLE_HARDENED_RUNTIME=YES",
+                            "OTHER_CODE_SIGN_FLAGS=--timestamp",
+                            "CURRENT_PROJECT_VERSION=\(build)",
+                        ]
                 ),
                 .writeExportOptions(
                     path: options,
-                    contents: exportOptions(
-                        method: "developer-id",
-                        teamID: credentials.teamID,
-                        signing: .manual(certificate: "Developer ID Application")
-                    )
+                    contents: exportOptions(method: "developer-id", teamID: credentials.teamID)
                 ),
                 .run(
                     "xcrun",
@@ -167,7 +199,7 @@ public struct ReleasePlan: Equatable, Sendable {
                         "-archivePath", archive,
                         "-exportOptionsPlist", options,
                         "-exportPath", "\(output)/export",
-                    ]
+                    ] + authentication(credentials)
                 ),
                 compress,
                 .notarize(artifact: zip, log: "\(output)/notary-log.json", authentication: notary),
@@ -188,7 +220,9 @@ public struct ReleasePlan: Equatable, Sendable {
     /// validate and upload the package. The export signs with Apple Distribution and embeds an
     /// App Store provisioning profile, whose application identifier TestFlight requires; for
     /// macOS it also signs the installer package, and the app must be sandboxed
-    /// (`apps/apple/macOS/App.entitlements`), or App Store Connect rejects it.
+    /// (`apps/apple/macOS/App.entitlements`), or App Store Connect rejects it. The archive
+    /// carries `TeamSigned.entitlements`: the keychain group is the app ID, which the App Store
+    /// profile already authorizes.
     static func testFlight(
         _ platform: Platform,
         build: String,
@@ -213,16 +247,13 @@ public struct ReleasePlan: Equatable, Sendable {
                             "CODE_SIGN_STYLE=Automatic",
                             "CODE_SIGN_IDENTITY=Apple Development",
                             "DEVELOPMENT_TEAM=\(credentials.teamID)",
+                            teamSignedEntitlements,
                             "CURRENT_PROJECT_VERSION=\(build)",
                         ]
                 ),
                 .writeExportOptions(
                     path: options,
-                    contents: exportOptions(
-                        method: "app-store-connect",
-                        teamID: credentials.teamID,
-                        signing: .automatic
-                    )
+                    contents: exportOptions(method: "app-store-connect", teamID: credentials.teamID)
                 ),
                 .run(
                     "xcrun",
@@ -267,24 +298,14 @@ public struct ReleasePlan: Equatable, Sendable {
         ]
     }
 
-    enum Signing {
-        case automatic
-        case manual(certificate: String)
-    }
-
     /// `method` is `developer-id` or `app-store-connect`; the older `app-store` is deprecated.
-    static func exportOptions(method: String, teamID: String, signing: Signing) -> String {
-        var entries = [
+    /// Signing is automatic: the export picks the method's certificate and provisioning profile.
+    static func exportOptions(method: String, teamID: String) -> String {
+        let entries = [
             ("method", method),
             ("teamID", teamID),
+            ("signingStyle", "automatic"),
         ]
-        switch signing {
-        case .automatic:
-            entries.append(("signingStyle", "automatic"))
-        case .manual(let certificate):
-            entries.append(("signingStyle", "manual"))
-            entries.append(("signingCertificate", certificate))
-        }
         let body = entries.map { key, value in
             "    <key>\(key)</key>\n    <string>\(value)</string>\n"
         }

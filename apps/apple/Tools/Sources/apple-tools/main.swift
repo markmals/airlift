@@ -8,8 +8,14 @@ let usage = """
     Usage: apple-tools <command> [options]
 
     Commands:
-      archive --platform macos [--build <number>]
-          Archive a Release build of the macOS app without signing or credentials.
+      simulator [--name <name>]
+          Print the UDID of the simulator to test the iPhone app on: SIMULATOR_NAME or --name
+          (for example "iPhone 17 Pro"), otherwise a booted (or the first) iPhone on the newest
+          iOS runtime.
+      archive --platform macos [--team <team id>] [--build <number>]
+          Archive a Release build of the macOS app. Without --team it is unsigned and needs no
+          credentials. With --team it is signed by that team to run on this Mac, through the
+          Xcode account here, and carries TeamSigned.entitlements for the iPhone remote.
       release --channel developer-id|testflight [--platform macos] [--build <number>]
               [--dry-run]
           Archive, sign and ship. developer-id signs the macOS app with Developer ID, then
@@ -186,13 +192,39 @@ func buildNumber(_ options: Options) -> String? {
     releaseBuildNumber(options["build"], environment: ProcessInfo.processInfo.environment)
 }
 
+func chooseSimulator(_ options: Options) throws -> SimulatorDevice {
+    let environment = ProcessInfo.processInfo.environment
+    let name = (options["name"] ?? environment["SIMULATOR_NAME"]).flatMap {
+        $0.isEmpty ? nil : $0
+    }
+    let listing = try run(
+        "xcrun",
+        ["simctl", "list", "devices", "available", "--json"],
+        capture: true
+    )
+    guard let device = try Simulators.choose(from: listing, named: name) else {
+        throw Failure(
+            description: name.map { "no available simulator named '\($0)'" }
+                ?? "no available iPhone simulator; create one in Xcode or set SIMULATOR_NAME"
+        )
+    }
+    return device
+}
+
 func archive(_ options: Options) throws {
     guard let platform = options["platform"].flatMap(Platform.init(rawValue:)) else {
         throw Failure(description: "--platform must be macos")
     }
-    let plan = ReleasePlan.unsigned(platform, build: buildNumber(options))
-    try execute(plan)
-    print("unsigned archive: \(plan.artifact)")
+    let build = buildNumber(options)
+    if let team = options["team"] {
+        let plan = ReleasePlan.teamSigned(platform, teamID: team, build: build)
+        try execute(plan)
+        print("team-signed archive: \(plan.artifact)")
+    } else {
+        let plan = ReleasePlan.unsigned(platform, build: build)
+        try execute(plan)
+        print("unsigned archive: \(plan.artifact)")
+    }
 }
 
 func release(_ options: Options) throws {
@@ -234,6 +266,8 @@ func cask(_ options: Options) throws {
 let arguments = CommandLine.arguments.dropFirst()
 do {
     switch arguments.first {
+    case "simulator":
+        print(try chooseSimulator(try Options(arguments.dropFirst(), switches: [])).udid)
     case "archive":
         try archive(try Options(arguments.dropFirst(), switches: []))
     case "release":

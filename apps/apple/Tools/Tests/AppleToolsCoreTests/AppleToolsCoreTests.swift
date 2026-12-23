@@ -3,6 +3,119 @@ import Testing
 
 @testable import AppleToolsCore
 
+@Suite("Simulator choice")
+struct SimulatorTests {
+    let listing = Data(
+        """
+        {
+          "devices": {
+            "com.apple.CoreSimulator.SimRuntime.iOS-26-4": [
+              { "udid": "OLD-AIR", "name": "iPhone Air", "state": "Shutdown" }
+            ],
+            "com.apple.CoreSimulator.SimRuntime.iOS-27-0": [
+              { "udid": "PROTO", "name": "Prototype-iPhone", "state": "Booted" },
+              { "udid": "AIR", "name": "iPhone Air", "state": "Shutdown" },
+              { "udid": "PRO", "name": "iPhone 17 Pro", "state": "Booted" },
+              { "udid": "IPAD", "name": "iPad Air 13-inch (M4)", "state": "Booted" }
+            ],
+            "com.apple.CoreSimulator.SimRuntime.watchOS-27-0": [
+              { "udid": "WATCH", "name": "Apple Watch Series 11 (46mm)", "state": "Shutdown" }
+            ]
+          }
+        }
+        """.utf8
+    )
+
+    @Test("a named device comes from the newest runtime that has it")
+    func named() throws {
+        #expect(try Simulators.choose(from: listing, named: "iPhone Air")?.udid == "AIR")
+        #expect(
+            try Simulators.choose(from: listing, named: "iPad Air 13-inch (M4)")?.udid == "IPAD"
+        )
+        #expect(try Simulators.choose(from: listing, named: "Missing") == nil)
+    }
+
+    @Test("without a name, a booted iPhone wins")
+    func bootedIPhone() throws {
+        #expect(try Simulators.choose(from: listing, named: nil)?.udid == "PRO")
+    }
+
+    @Test("without a name or a booted iPhone, the first iPhone on the newest runtime")
+    func firstIPhone() throws {
+        let listing = Data(
+            """
+            {
+              "devices": {
+                "com.apple.CoreSimulator.SimRuntime.iOS-26-4": [
+                  { "udid": "OLD-PRO", "name": "iPhone 17 Pro", "state": "Booted" }
+                ],
+                "com.apple.CoreSimulator.SimRuntime.iOS-27-0": [
+                  { "udid": "IPAD", "name": "iPad Air 13-inch (M4)", "state": "Booted" },
+                  { "udid": "AIR", "name": "iPhone Air", "state": "Shutdown" }
+                ]
+              }
+            }
+            """.utf8
+        )
+        #expect(try Simulators.choose(from: listing, named: nil)?.udid == "AIR")
+    }
+
+    @Test("a device's type decides whether it is an iPhone, whatever its name")
+    func iPhoneByType() throws {
+        let listing = Data(
+            """
+            {
+              "devices": {
+                "com.apple.CoreSimulator.SimRuntime.iOS-27-0": [
+                  {
+                    "udid": "PAD-NAMED-PHONE", "name": "iPhone Lookalike", "state": "Booted",
+                    "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPad-A16"
+                  },
+                  {
+                    "udid": "REFERENCE", "name": "Apple-Reference", "state": "Shutdown",
+                    "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro"
+                  }
+                ]
+              }
+            }
+            """.utf8
+        )
+        #expect(try Simulators.choose(from: listing, named: nil)?.udid == "REFERENCE")
+    }
+
+    @Test("other platforms' runtimes are ignored")
+    func platform() throws {
+        #expect(try Simulators.choose(from: listing, named: "Apple Watch Series 11 (46mm)") == nil)
+        #expect(
+            Simulators.version(ofRuntime: "com.apple.CoreSimulator.SimRuntime.iOS-27-0") == [27, 0]
+        )
+        #expect(
+            Simulators.version(ofRuntime: "com.apple.CoreSimulator.SimRuntime.watchOS-27-0") == nil
+        )
+    }
+
+    @Test("runtimes compare by number, not by text")
+    func runtimeOrder() throws {
+        let listing = Data(
+            """
+            {
+              "devices": {
+                "com.apple.CoreSimulator.SimRuntime.iOS-9-3": [
+                  { "udid": "NINE", "name": "iPhone 17 Pro", "state": "Shutdown" }
+                ],
+                "com.apple.CoreSimulator.SimRuntime.iOS-27-0": [
+                  { "udid": "TWENTY-SEVEN", "name": "iPhone 17 Pro", "state": "Shutdown" }
+                ]
+              }
+            }
+            """.utf8
+        )
+        #expect(
+            try Simulators.choose(from: listing, named: "iPhone 17 Pro")?.udid == "TWENTY-SEVEN"
+        )
+    }
+}
+
 @Suite("Release plans")
 struct ReleasePlanTests {
     let credentials = Credentials(
@@ -12,10 +125,23 @@ struct ReleasePlanTests {
         keyDirectory: "/tmp/keys"
     )
 
+    /// What `xcodebuild` needs to manage signing through `credentials`' API key.
+    let apiKeyAuthentication = [
+        "-allowProvisioningUpdates",
+        "-authenticationKeyPath", "/tmp/keys/AuthKey_KEY.p8",
+        "-authenticationKeyID", "KEY",
+        "-authenticationKeyIssuerID", "ISSUER",
+    ]
+
     func commands(_ plan: ReleasePlan) -> [[String]] {
         plan.steps.compactMap { step in
             if case .run(let tool, let arguments, _) = step { [tool] + arguments } else { nil }
         }
+    }
+
+    /// Whether `command` has `arguments` next to each other, in order.
+    func includes(_ command: [String], _ arguments: [String]) -> Bool {
+        command.indices.contains { command[$0...].starts(with: arguments) }
     }
 
     /// The `ExportOptions.plist` that `plan` writes, parsed.
@@ -52,6 +178,8 @@ struct ReleasePlanTests {
         #expect(archive.contains("CURRENT_PROJECT_VERSION=7"))
         #expect(archive.contains("Airlift-macOS"))
         #expect(archive.contains("generic/platform=macOS"))
+        // No provisioning profile authorizes the keychain group, so the default entitlements.
+        #expect(!archive.contains { $0.hasPrefix("AIRLIFT_ENTITLEMENTS=") })
         #expect(plan.artifact == "dist/apple/Airlift-macOS.xcarchive")
     }
 
@@ -62,23 +190,56 @@ struct ReleasePlanTests {
         #expect(!archive.contains { $0.hasPrefix("CURRENT_PROJECT_VERSION=") })
     }
 
+    @Test("a team-signed archive signs automatically through this Mac's Xcode account")
+    func teamSigned() {
+        let plan = ReleasePlan.teamSigned(.macos, teamID: "TEAM", build: "7")
+        let runs = commands(plan)
+        #expect(runs.count == 1)
+        let archive = runs[0]
+        #expect(archive.starts(with: ["xcrun", "xcodebuild", "archive"]))
+        #expect(archive.contains("Airlift-macOS"))
+        #expect(archive.contains("generic/platform=macOS"))
+        #expect(archive.contains("-allowProvisioningUpdates"))
+        // The Xcode account on this Mac signs, not an API key.
+        #expect(!archive.contains { $0.hasPrefix("-authenticationKey") })
+        #expect(archive.contains("CODE_SIGN_STYLE=Automatic"))
+        #expect(archive.contains("CODE_SIGN_IDENTITY=Apple Development"))
+        #expect(archive.contains("DEVELOPMENT_TEAM=TEAM"))
+        #expect(archive.contains("AIRLIFT_ENTITLEMENTS=TeamSigned.entitlements"))
+        #expect(!archive.contains("CODE_SIGNING_ALLOWED=NO"))
+        #expect(archive.contains("CURRENT_PROJECT_VERSION=7"))
+        #expect(plan.artifact == "dist/apple/Airlift-macOS.xcarchive")
+
+        let withoutBuild = commands(ReleasePlan.teamSigned(.macos, teamID: "TEAM", build: nil))[0]
+        #expect(!withoutBuild.contains { $0.hasPrefix("CURRENT_PROJECT_VERSION=") })
+    }
+
     @Test("Developer ID signs, notarizes the zip, staples the app and zips it again")
     func developerID() throws {
         let plan = ReleasePlan.signed(.developerID, build: "12", credentials: credentials)
-        let archive = commands(plan)[0]
-        #expect(archive.contains("CODE_SIGN_IDENTITY=Developer ID Application"))
-        #expect(archive.contains("ENABLE_HARDENED_RUNTIME=YES"))
+        let runs = commands(plan)
+        let archive = runs[0]
+        #expect(archive.starts(with: ["xcrun", "xcodebuild", "archive"]))
+        #expect(includes(archive, apiKeyAuthentication))
+        #expect(archive.contains("CODE_SIGN_STYLE=Automatic"))
+        #expect(archive.contains("CODE_SIGN_IDENTITY=Apple Development"))
         #expect(archive.contains("DEVELOPMENT_TEAM=TEAM"))
+        #expect(archive.contains("AIRLIFT_ENTITLEMENTS=TeamSigned.entitlements"))
+        #expect(archive.contains("ENABLE_HARDENED_RUNTIME=YES"))
+        #expect(archive.contains("OTHER_CODE_SIGN_FLAGS=--timestamp"))
+        #expect(archive.contains("CURRENT_PROJECT_VERSION=12"))
         #expect(archive.contains("-scheme") && archive.contains("Airlift-macOS"))
         #expect(archive.contains("generic/platform=macOS"))
         #expect(
             try writtenExportOptions(plan) == [
                 "method": "developer-id",
                 "teamID": "TEAM",
-                "signingStyle": "manual",
-                "signingCertificate": "Developer ID Application",
+                "signingStyle": "automatic",
             ]
         )
+        // The export creates the Developer ID provisioning profile through the API key.
+        #expect(runs[1].starts(with: ["xcrun", "xcodebuild", "-exportArchive"]))
+        #expect(includes(runs[1], apiKeyAuthentication))
 
         let notarize = try #require(
             plan.steps.firstIndex { if case .notarize = $0 { true } else { false } }
@@ -105,8 +266,9 @@ struct ReleasePlanTests {
         let plan = ReleasePlan.signed(.testFlight(.macos), build: "12", credentials: credentials)
         let runs = commands(plan)
         #expect(runs[0].starts(with: ["xcrun", "xcodebuild", "archive"]))
-        #expect(runs[0].contains("-allowProvisioningUpdates"))
+        #expect(includes(runs[0], apiKeyAuthentication))
         #expect(runs[0].contains("CODE_SIGN_STYLE=Automatic"))
+        #expect(runs[0].contains("AIRLIFT_ENTITLEMENTS=TeamSigned.entitlements"))
         #expect(runs[0].contains("Airlift-macOS"))
         #expect(runs[0].contains("generic/platform=macOS"))
         #expect(runs[0].contains("CURRENT_PROJECT_VERSION=12"))
@@ -122,7 +284,7 @@ struct ReleasePlanTests {
             ]
         )
         #expect(runs[1].starts(with: ["xcrun", "xcodebuild", "-exportArchive"]))
-        #expect(runs[1].contains("-allowProvisioningUpdates"))
+        #expect(includes(runs[1], apiKeyAuthentication))
 
         let uploads = runs.suffix(2)
         #expect(uploads.map { $0[2] } == ["--validate-app", "--upload-app"])
@@ -132,26 +294,6 @@ struct ReleasePlanTests {
         #expect(plan.artifact == package)
         guard case .run(_, _, let environment) = plan.steps.last else { return }
         #expect(environment == ["API_PRIVATE_KEYS_DIR": "/tmp/keys"])
-    }
-
-    @Test("export options name the method and signing")
-    func exportOptions() throws {
-        let options = ReleasePlan.exportOptions(
-            method: "developer-id",
-            teamID: "TEAM",
-            signing: .manual(certificate: "Developer ID Application")
-        )
-        #expect(options.contains("<key>method</key>\n    <string>developer-id</string>"))
-        #expect(options.contains("<string>Developer ID Application</string>"))
-        #expect(
-            try PropertyListSerialization.propertyList(from: Data(options.utf8), format: nil)
-                as? [String: String] == [
-                    "method": "developer-id",
-                    "teamID": "TEAM",
-                    "signingStyle": "manual",
-                    "signingCertificate": "Developer ID Application",
-                ]
-        )
     }
 
     @Test("the build number is --build, else GitHub Actions' run and attempt, else none")
