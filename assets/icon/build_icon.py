@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""Builds macOS/Resources/Airlift.icon: gold aviator's wings around a play badge.
+"""Builds apps/apple/Resources/Airlift.icon: gold aviator's wings around a play badge.
 
 Uses the icon kit from the designing-liquid-glass-app-icons skill. Run with `mise run icon`.
 """
@@ -105,6 +105,6 @@ build(
             },
         ],
     },
-    ROOT / "macOS" / "Resources" / "Airlift.icon",
+    ROOT / "apps" / "apple" / "Resources" / "Airlift.icon",
 )
-print("built macOS/Resources/Airlift.icon")
+print("built apps/apple/Resources/Airlift.icon")

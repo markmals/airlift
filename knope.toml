@@ -1,0 +1,61 @@
+# Knope owns the app's version, changelog, and releases. Change files in `.changeset/` are the
+# only source of version bumps: Scoped Commits subjects are not Conventional Commits.
+
+[package]
+versioned_files = [
+    # Every Apple target reads MARKETING_VERSION from this file (see apps/apple/Project.swift).
+    { path = "apps/apple/Config/Version.xcconfig", regex = 'MARKETING_VERSION = (?<version>\S+)' },
+]
+changelog = "CHANGELOG.md"
+
+[changes]
+ignore_conventional_commits = true
+
+[release_notes]
+change_templates = [
+    "### $summary\n\n$details",
+    "* $summary by @$pr_author_login in #$pr_number",
+    "* $summary",
+]
+
+[github]
+owner = "markmals"
+repo = "airlift"
+
+# `.github/workflows/prepare-release.yml` runs this on every push to `main`: it keeps one release
+# pull request open from the `release` branch, showing the next version and its changelog entry.
+[[workflows]]
+name = "prepare-release"
+
+[[workflows.steps]]
+type = "Command"
+command = "git switch -c release"
+
+[[workflows.steps]]
+type = "PrepareRelease"
+
+[[workflows.steps]]
+type = "Command"
+command = "git commit -m \"release: prepare $version\""
+
+[[workflows.steps]]
+type = "Command"
+command = "git push --force --set-upstream origin release"
+
+[[workflows.steps]]
+type = "CreatePullRequest"
+base = "main"
+
+[workflows.steps.title]
+template = "release: prepare $version"
+
+[workflows.steps.body]
+template = "Merging this pull request releases Airlift $version: the release workflow runs the gate, ships each configured channel (TestFlight, the notarized Developer ID app), then tags `v$version` and publishes the GitHub release with these notes and the app attached, and updates the Homebrew cask.\n\n$changelog"
+
+# `.github/workflows/release.yml` runs this last, after the gate and every configured channel,
+# and then attaches the notarized zip when the Developer ID channel ran.
+[[workflows]]
+name = "release"
+
+[[workflows.steps]]
+type = "Release"

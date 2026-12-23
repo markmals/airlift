@@ -1,0 +1,34 @@
+name: CI
+
+on:
+    push:
+        branches: [main]
+    pull_request:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+    cancel-in-progress: true
+
+# Every job compiles Swift 6.4 against the OS 27 SDKs. GitHub's image with Xcode 27 is
+# `xcode-27` (Apple silicon); `.github/actionlint.yaml` declares the label.
+jobs:
+    # `mise run check` is the one definition of the blocking gate, and this job is the only place
+    # it runs automatically: no git hook runs it.
+    check:
+        name: Check
+        runs-on: xcode-27
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+            - uses: maxim-lobanov/setup-xcode@v1
+              with:
+                  xcode-version: latest-stable
+            - uses: jdx/mise-action@v5
+            - run: mise run check
