@@ -113,9 +113,10 @@ description = "Build the macOS app signed with the team, so it has the remote, a
 usage = 'arg "[files]" help="Videos to open" var=#true'
 depends = ["generate"]
 # Signing with the team adds the remote key's keychain group, which needs a provisioning profile;
-# Xcode creates it with the Xcode account on this Mac.
+# Xcode creates it with the Xcode account on this Mac, registering the Mac with the team the
+# first time.
 run = [
-    """varlock run --filter APPLE_TEAM_ID -- sh -c 'xcodebuild build -quiet -workspace {{vars.workspace}} -scheme Airlift-macOS -destination platform=macOS -derivedDataPath {{vars.derived}} -allowProvisioningUpdates CODE_SIGN_STYLE=Automatic "CODE_SIGN_IDENTITY=Apple Development" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" AIRLIFT_ENTITLEMENTS=TeamSigned.entitlements'""",
+    """varlock run --filter APPLE_TEAM_ID -- sh -c 'xcodebuild build -quiet -workspace {{vars.workspace}} -scheme Airlift-macOS -destination platform=macOS -derivedDataPath {{vars.derived}} -allowProvisioningUpdates -allowProvisioningDeviceRegistration CODE_SIGN_STYLE=Automatic "CODE_SIGN_IDENTITY=Apple Development" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" AIRLIFT_ENTITLEMENTS=TeamSigned.entitlements'""",
     'open -a "$PWD/{{vars.derived}}/Build/Products/Debug/Airlift.app" ${usage_files:-}',
 ]
 

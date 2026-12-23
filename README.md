@@ -20,7 +20,7 @@ Airlift for iPhone plays, pauses, scrubs and skips the video Airlift plays on yo
 
 ## Getting started
 
-You need macOS 27 with Xcode 27 selected (`xcode-select -p`), an iOS 27 simulator, and [Mise](https://mise.jdx.dev). `mise run dev` and `mise run install` sign the Mac app with your team, so they also need `APPLE_TEAM_ID` in `.env.local` (or the environment) and an Apple Development certificate; `mise run build` and the gate need neither.
+You need macOS 27 with Xcode 27 selected (`xcode-select -p`), an iOS 27 simulator, and [Mise](https://mise.jdx.dev). `mise run dev` and `mise run install` sign the Mac app with your team, so they also need `APPLE_TEAM_ID` in `.env.local` (or the environment), an Apple Development certificate and your Xcode account (the first build registers the Mac with your team); `mise run build` and the gate need neither.
 
 ```sh
 mise trust && mise install

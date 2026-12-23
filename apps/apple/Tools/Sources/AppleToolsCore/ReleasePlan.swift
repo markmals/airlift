@@ -119,7 +119,8 @@ public struct ReleasePlan: Equatable, Sendable {
     /// A Release archive of the app for `platform`, signed by the team `teamID` to run on this
     /// Mac. Automatic signing through the Xcode account on this Mac, not an API key, creates the
     /// development provisioning profile that authorizes `TeamSigned.entitlements`' keychain
-    /// group. Without `build` it keeps `Version.xcconfig`'s build number, since it is never
+    /// group. That profile lists the Macs it runs on, so Xcode may register this Mac with the
+    /// team. Without `build` it keeps `Version.xcconfig`'s build number, since it is never
     /// uploaded.
     public static func teamSigned(_ platform: Platform, teamID: String, build: String?)
         -> ReleasePlan
@@ -131,6 +132,7 @@ public struct ReleasePlan: Equatable, Sendable {
                     "xcrun",
                     archiveArguments(platform, archive: archive) + [
                         "-allowProvisioningUpdates",
+                        "-allowProvisioningDeviceRegistration",
                         "CODE_SIGN_STYLE=Automatic",
                         "CODE_SIGN_IDENTITY=Apple Development",
                         "DEVELOPMENT_TEAM=\(teamID)",

@@ -200,6 +200,8 @@ struct ReleasePlanTests {
         #expect(archive.contains("Airlift-macOS"))
         #expect(archive.contains("generic/platform=macOS"))
         #expect(archive.contains("-allowProvisioningUpdates"))
+        // A Mac App Development profile lists this Mac, so Xcode may register it with the team.
+        #expect(archive.contains("-allowProvisioningDeviceRegistration"))
         // The Xcode account on this Mac signs, not an API key.
         #expect(!archive.contains { $0.hasPrefix("-authenticationKey") })
         #expect(archive.contains("CODE_SIGN_STYLE=Automatic"))
