@@ -7,5 +7,6 @@ let workspace = Workspace(
     projects: [
         ".",
         "../../packages/apple/Playback/Tests/Harnesses/macOS",
+        "../../packages/apple/Remote/Tests/Harnesses/iOS",
     ]
 )

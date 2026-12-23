@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- App.entitlements, plus the remote key's keychain group. Only builds signed with the team
+         use this file: the group needs a provisioning profile, and a Mac app that claims it
+         without one doesn't launch. -->
+    <key>com.apple.security.app-sandbox</key>
+    <true/>
+    <!-- The media server and the remote's control server: TVs and remotes connect to them. -->
+    <key>com.apple.security.network.server</key>
+    <true/>
+    <!-- The player itself loads the published URL from the media server. -->
+    <key>com.apple.security.network.client</key>
+    <true/>
+    <!-- Videos the person opens, drops or opens with Airlift from Finder. -->
+    <key>com.apple.security.files.user-selected.read-only</key>
+    <true/>
+    <!-- The remote key, a synchronizable item that iCloud Keychain shares with the iPhone app. -->
+    <key>keychain-access-groups</key>
+    <array>
+        <string>$(AppIdentifierPrefix)me.malstrom.airlift</string>
+    </array>
+</dict>
+</plist>

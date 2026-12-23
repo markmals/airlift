@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- The remote key, a synchronizable item that iCloud Keychain brings from the Mac app. The
+         iPhone app uses the Mac app's bundle ID, so this is the Mac app's group too. -->
+    <key>keychain-access-groups</key>
+    <array>
+        <string>$(AppIdentifierPrefix)me.malstrom.airlift</string>
+    </array>
+</dict>
+</plist>

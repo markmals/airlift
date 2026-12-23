@@ -1,0 +1,9 @@
+# Read by `pkg server publish`, which `mise run publish` runs from this directory with the team
+# from APPLE_TEAM_ID and development signing from Config/Publish.xcconfig. The app is for pkg
+# administrators only: its first publish named a custom group with no addresses, and
+# `pkg server apps access me.malstrom.airlift --clear` then left it to administrators.
+workspace = "Airlift.xcworkspace"
+scheme = "Airlift-iOS"
+configuration = "Release"
+export-method = "development"
+description = "A remote for the video Airlift plays on your Mac"
