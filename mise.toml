@@ -47,6 +47,10 @@ run = "swift test --package-path Core"
 description = "Stream the media server's request log (Ctrl-C to stop)"
 run = "log stream --level debug --style compact --predicate 'subsystem == \"me.malstrom.airlift\"'"
 
+[tasks.icon]
+description = "Rebuild macOS/Resources/Airlift.icon from assets/icon/build_icon.py (needs uv)"
+run = "uv run assets/icon/build_icon.py"
+
 [tasks.fmt]
 alias = "f"
 description = "Format Swift sources (swift-format)"

@@ -45,9 +45,16 @@ let project = Project(
                 ]
             ),
             sources: ["macOS/Sources/**"],
+            // Airlift.icon is the Icon Composer bundle built by assets/icon/build_icon.py.
+            resources: ["macOS/Resources/**"],
             dependencies: [
                 .package(product: "AirliftCore")
-            ]
+            ],
+            settings: .settings(base: [
+                "ASSETCATALOG_COMPILER_APPICON_NAME": "Airlift",
+                // Tuist names an AccentColor asset by default; the app has none.
+                "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "",
+            ])
         )
     ]
 )
