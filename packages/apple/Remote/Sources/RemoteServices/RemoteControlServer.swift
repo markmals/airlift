@@ -60,6 +60,7 @@ public final class RemoteControlServer {
     private var playback: (@MainActor () -> RemotePlayback)?
     private var commands: AsyncStream<RemoteCommand>.Continuation?
     private var tasks: [Task<Void, Never>] = []
+    private var isRunning = false
 
     /// Starts listening with the account's remote key, creating the key when there is none.
     /// Throws when the keychain can't be used or the listener can't start; Airlift then runs
@@ -73,6 +74,7 @@ public final class RemoteControlServer {
         perform: @escaping @MainActor (RemoteCommand) -> Void
     ) async throws {
         let key = try keyStore.keyCreatingIfNeeded()
+        isRunning = true
         self.playback = playback
         let (stream, continuation) = AsyncStream.makeStream(of: RemoteCommand.self)
         commands = continuation
@@ -90,7 +92,12 @@ public final class RemoteControlServer {
                 }
             }
         )
-        try await listen(with: key)
+        do {
+            try await listen(with: key)
+        } catch {
+            stop()
+            throw error
+        }
     }
 
     /// Sends the current playback to every connected remote.
@@ -101,6 +108,7 @@ public final class RemoteControlServer {
 
     /// Stops listening and closes every connection.
     public func stop() {
+        isRunning = false
         listener?.cancel()
         listener = nil
         port = nil
@@ -146,6 +154,11 @@ public final class RemoteControlServer {
             }
             listener.start(queue: queue)
         }
+        // stop() may have run while this listener got ready, as during a restart.
+        guard isRunning else {
+            listener.cancel()
+            throw CancellationError()
+        }
         listener.stateUpdateHandler = { state in
             if case .failed(let error) = state {
                 Self.log.error("The remote's listener failed: \(error, privacy: .public)")
@@ -179,7 +192,8 @@ public final class RemoteControlServer {
         } catch {
             Self.log.error("The remote couldn't read its key: \(error, privacy: .public)")
         }
-        tasks.append(Task { await serve(connection) })
+        // Not kept with the server's own tasks: it ends with its connection, which stop() closes.
+        Task { await serve(connection) }
     }
 
     /// Replaces the listener with one that uses `key`, which iCloud Keychain delivered after the
@@ -190,15 +204,13 @@ public final class RemoteControlServer {
         listener = nil
         port = nil
         listenerKey = nil
-        tasks.append(
-            Task {
-                do {
-                    try await listen(with: key)
-                } catch {
-                    Self.log.error("The remote couldn't listen again: \(error, privacy: .public)")
-                }
+        Task {
+            do {
+                try await listen(with: key)
+            } catch {
+                Self.log.error("The remote couldn't listen again: \(error, privacy: .public)")
             }
-        )
+        }
     }
 
     /// Handshake, hellos, the current playback, then the remote's commands until it leaves.
