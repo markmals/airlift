@@ -1,0 +1,221 @@
+# Merging Knope's release pull request is the explicit release authorization. The gate runs
+# first: `mise run check` (packages, tools and the macOS app) on the release commit. Then each
+# enabled channel ships (TestFlight for macOS, the notarized Developer ID app); then
+# `knope release` tags `v<version>` and publishes the GitHub release with the notarized zip,
+# last; then the Homebrew cask points at that published zip. Nothing ships unless the gate passes.
+#
+# Channels are switched on with repository variables (`TESTFLIGHT_MACOS_RELEASE`,
+# `DEVELOPER_ID_RELEASE`, `HOMEBREW_RELEASE` set to `true`) and skipped otherwise. Their
+# credentials live only in the `release` environment (restricted to `main`), which only the
+# signing, uploading and pushing jobs declare.
+
+name: Release
+
+on:
+    pull_request:
+        types: [closed]
+        branches: [main]
+
+permissions:
+    contents: read
+
+concurrency:
+    group: release
+    cancel-in-progress: false
+
+jobs:
+    check:
+        name: Check
+        if: >-
+            github.head_ref == 'release'
+            && github.event.pull_request.merged == true
+            && github.event.pull_request.head.repo.full_name == github.repository
+        runs-on: xcode-27
+        permissions:
+            contents: read
+        outputs:
+            version: ${{ steps.version.outputs.version }}
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+            - uses: maxim-lobanov/setup-xcode@v1
+              with:
+                  xcode-version: latest-stable
+            - uses: jdx/mise-action@v5
+              with:
+                  cache: false
+            - run: mise run check
+            - id: version
+              run: echo "version=$(sed -n 's/^MARKETING_VERSION = //p' apps/apple/Config/Version.xcconfig)" >> "$GITHUB_OUTPUT"
+
+    # TestFlight. App Store signing is issued on demand through the API key, so this job needs no
+    # certificate secret. The build number is `<run number>.<attempt>`, which the release tool
+    # reads from GitHub's environment, so a re-run uploads a new build.
+    testflight-macos:
+        name: TestFlight (macOS)
+        needs: check
+        if: vars.TESTFLIGHT_MACOS_RELEASE == 'true'
+        runs-on: xcode-27
+        environment: release
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - uses: maxim-lobanov/setup-xcode@v1
+              with:
+                  xcode-version: latest-stable
+            - uses: jdx/mise-action@v5
+              with:
+                  cache: false
+            - name: Archive and upload to App Store Connect
+              env:
+                  APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+                  ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+                  ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+                  ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+              run: mise run release -- testflight
+
+    developer-id:
+        name: Developer ID (macOS)
+        needs: check
+        if: vars.DEVELOPER_ID_RELEASE == 'true'
+        runs-on: xcode-27
+        environment: release
+        permissions:
+            contents: read
+            id-token: write
+            attestations: write
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - uses: maxim-lobanov/setup-xcode@v1
+              with:
+                  xcode-version: latest-stable
+            - uses: jdx/mise-action@v5
+              with:
+                  cache: false
+            - name: Import the Developer ID certificate into a temporary keychain
+              env:
+                  P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+                  P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+              run: |
+                  KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+                  KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+                  echo "$P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+                  security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+                  security set-keychain-settings -lut 3600 "$KEYCHAIN"
+                  security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+                  security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign
+                  security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+                  # Word splitting is deliberate: each existing keychain is its own argument.
+                  # shellcheck disable=SC2046
+                  security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+                  echo "SIGNING_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+                  rm -f "$RUNNER_TEMP/cert.p12"
+            - name: Archive, sign, notarize and staple
+              env:
+                  APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+                  ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+                  ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+                  ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+              run: mise run release -- developer-id
+            - uses: actions/attest-build-provenance@v4.2.2
+              with:
+                  subject-path: dist/apple/Airlift.zip
+            - uses: actions/upload-artifact@v7.0.2
+              with:
+                  name: Airlift-macOS
+                  path: dist/apple/Airlift.zip
+                  if-no-files-found: error
+            - name: Delete the temporary keychain
+              if: always()
+              run: security delete-keychain "$SIGNING_KEYCHAIN" || true
+
+    # Last: tag and publish the GitHub release once the gate has passed and every enabled channel
+    # has shipped, with the notarized zip attached when the Developer ID channel ran. A failed gate
+    # job or channel stops it.
+    release:
+        name: Publish the GitHub release
+        needs: [check, testflight-macos, developer-id]
+        if: >-
+            always()
+            && needs.check.result == 'success'
+            && !contains(needs.*.result, 'failure')
+            && !contains(needs.*.result, 'cancelled')
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+            - uses: jdx/mise-action@v5
+              with:
+                  cache: false
+            - if: needs.developer-id.result == 'success'
+              uses: actions/download-artifact@v8.0.2
+              with:
+                  name: Airlift-macOS
+                  path: dist/apple
+            - run: mise exec -- knope release --verbose
+              env:
+                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            - name: Attach the notarized app
+              if: needs.developer-id.result == 'success'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  VERSION: ${{ needs.check.outputs.version }}
+              run: gh release upload "v$VERSION" dist/apple/Airlift.zip --clobber
+
+    homebrew:
+        name: Update the Homebrew cask
+        needs: [check, developer-id, release]
+        if: >-
+            vars.HOMEBREW_RELEASE == 'true'
+            && needs.developer-id.result == 'success'
+            && needs.release.result == 'success'
+        runs-on: xcode-27
+        environment: release
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - uses: maxim-lobanov/setup-xcode@v1
+              with:
+                  xcode-version: latest-stable
+            - uses: jdx/mise-action@v5
+              with:
+                  cache: false
+            # The tap's token stays configured in this checkout only, for the push below.
+            - uses: actions/checkout@v7
+              with:
+                  repository: ${{ vars.HOMEBREW_TAP }}
+                  token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+                  path: tap
+            - name: Write the cask for the published zip
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  VERSION: ${{ needs.check.outputs.version }}
+              run: |
+                  gh release download "v$VERSION" --pattern Airlift.zip --dir "$RUNNER_TEMP"
+                  sha256="$(shasum -a 256 "$RUNNER_TEMP/Airlift.zip" | cut -d ' ' -f 1)"
+                  mkdir -p tap/Casks
+                  mise run --quiet cask -- "$VERSION" "$sha256" > tap/Casks/airlift.rb
+            - name: Commit and push the cask
+              working-directory: tap
+              env:
+                  VERSION: ${{ needs.check.outputs.version }}
+              run: |
+                  git config user.name "github-actions[bot]"
+                  git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                  git add Casks/airlift.rb
+                  git commit -m "airlift $VERSION"
+                  git push

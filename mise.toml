@@ -1,66 +1,175 @@
+#:schema https://mise.jdx.dev/schema/mise.json
+min_version = "2026.11.9"
+
+[settings]
+lockfile = true
+lockfile_platforms = ["macos-arm64", "macos-x64", "linux-x64", "linux-arm64"]
+
 [tools]
-tuist = "4.196.1"
+"github:markmals/workbench" = "3.0.1"
+hk = "2.8.1" # must match hk.pkl's amends/import URLs
+gh = "2.103.2"
+"github:gastownhall/beads" = "1.3.2" # provides `bd`
+actionlint = "1.7.12"
+dprint = "0.64.3"
+worktrunk = "0.81.0" # provides `wt`
+"github:knope-dev/knope" = { version = "0.24.0", version_prefix = "knope/v" }
+"github:dmno-dev/varlock" = "1.25.0"
+# Swift, `swift format`, `xcodebuild` and `xcrun` come from the selected Xcode 27. Tasks call
+# `xcrun swift` so a Swift toolchain elsewhere on PATH never builds the app.
+"aqua:tuist/tuist" = { version = "4.217.1", os = ["macos"] }
 
-[tasks.generate]
-alias = "g"
-description = "Generate the Xcode project from Project.swift"
-run = "tuist generate --no-open"
+[hooks]
+postinstall = 'ln -sfn "$(mise where github:markmals/workbench)" "{{config_root}}/.workbench"'
 
-[tasks.build]
-alias = "b"
-description = "Generate + build the Debug app into .derived-data"
-depends = ["generate"]
-run = "xcodebuild -workspace Airlift.xcworkspace -scheme Airlift -configuration Debug -derivedDataPath .derived-data -quiet build"
+[vars]
+workspace = "apps/apple/Airlift.xcworkspace"
+derived = ".derived-data"
+tools = "xcrun swift run --quiet --package-path apps/apple/Tools apple-tools"
 
-[tasks.run]
-alias = "r"
-description = "Build and open the Debug app; pass a video path to open it"
-depends = ["build"]
-run = '''
-open_app() {
-  if [ "$#" -gt 0 ]; then
-    open -a "$PWD/.derived-data/Build/Products/Debug/Airlift.app" "$@"
-  else
-    open "$PWD/.derived-data/Build/Products/Debug/Airlift.app"
-  fi
-}
-open_app "$@"
-'''
+[tasks.setup]
+description = "Idempotent bootstrap: Swift packages, Beads, git hooks and the Xcode workspace"
+run = [
+    # Frozen: fails rather than moving a pin that Package.resolved records.
+    "xcrun swift package --package-path packages/apple/Playback resolve --force-resolved-versions",
+    "if [ -f .beads/config.yaml ]; then bd bootstrap --yes; else bd init --non-interactive --prefix airlift --skip-agents --skip-hooks; fi",
+    "bd config set export.auto true",
+    "bd config set dolt.auto-push false",
+    "hk install --mise",
+    "mise run generate",
+]
 
-[tasks.install]
-description = "Build the Release app and copy it to /Applications"
-depends = ["generate"]
-run = '''
-set -e
-xcodebuild -workspace Airlift.xcworkspace -scheme Airlift -configuration Release -derivedDataPath .derived-data -quiet build
-rm -rf /Applications/Airlift.app
-ditto .derived-data/Build/Products/Release/Airlift.app /Applications/Airlift.app
-echo "installed /Applications/Airlift.app"
-'''
-
-[tasks.test]
-alias = "t"
-description = "Run the Core package's Swift Testing suite"
-run = "swift test --package-path Core"
-
-[tasks.logs]
-description = "Stream the media server's request log (Ctrl-C to stop)"
-run = "log stream --level debug --style compact --predicate 'subsystem == \"me.malstrom.airlift\"'"
-
-[tasks.icon]
-description = "Rebuild macOS/Resources/Airlift.icon from assets/icon/build_icon.py (needs uv)"
-run = "uv run assets/icon/build_icon.py"
+[tasks.check]
+alias = "c"
+description = "The blocking gate: package, tool and macOS app tests, the harness build, lint, records"
+depends = ["test", "build:harness"]
+run = ["hk check --all", "mise run validate"]
 
 [tasks.fmt]
 alias = "f"
-description = "Format Swift sources (swift-format)"
-run = "swift format --in-place --recursive Core macOS Project.swift Tuist.swift"
+description = "Format files in place (all files by default)"
+usage = 'arg "[files]" help="Files to format" var=#true'
+run = "hk fix ${usage_files:---all}"
 
-[tasks.lint]
-alias = "l"
-description = "Lint Swift sources (swift-format lint)"
-run = "swift format lint --strict --recursive Core macOS Project.swift Tuist.swift"
+# ── Apple ────────────────────────────────────────────────────────────────────
+
+[tasks.generate]
+alias = "g"
+description = "Generate the Xcode workspace from apps/apple/Project.swift and Workspace.swift"
+run = "tuist generate --no-open --path apps/apple"
+
+[tasks.test]
+alias = "t"
+description = "Run the package, tool and macOS app tests"
+depends = ["test:packages", "test:tools", "test:macos"]
+
+[tasks."test:packages"]
+description = "Run the feature packages' Swift Testing suites headlessly (domain, feature, server, AppKit)"
+run = "xcrun swift test --package-path packages/apple/Playback"
+
+[tasks."test:tools"]
+description = "Run the release and simulator tooling's tests"
+run = "xcrun swift test --package-path apps/apple/Tools"
+
+[tasks."test:macos"]
+description = "Run the macOS app's tests inside the app"
+depends = ["generate"]
+run = "xcodebuild test -quiet -workspace {{vars.workspace}} -scheme Airlift-macOS -destination platform=macOS -derivedDataPath {{vars.derived}}"
+
+[tasks.build]
+alias = "b"
+description = "Build the macOS app"
+depends = ["generate"]
+run = "xcodebuild build -quiet -workspace {{vars.workspace}} -scheme Airlift-macOS -destination platform=macOS -derivedDataPath {{vars.derived}}"
+
+[tasks."build:harness"]
+description = "Build the Playback feature's macOS harness"
+depends = ["generate"]
+# Shares derived data with the macOS tests, so it waits for them instead of racing.
+wait_for = ["test:macos"]
+run = "xcodebuild build -quiet -workspace {{vars.workspace}} -scheme PlaybackHarness-macOS -destination platform=macOS -derivedDataPath {{vars.derived}}"
+
+[tasks.dev]
+alias = "d"
+description = "Build and open the macOS app; pass video files to open them: `mise run dev -- clip.mp4`"
+usage = 'arg "[files]" help="Videos to open" var=#true'
+depends = ["build"]
+run = 'open -a "$PWD/{{vars.derived}}/Build/Products/Debug/Airlift.app" ${usage_files:-}'
+
+[tasks.harness]
+description = "Build and open the Playback feature's macOS harness"
+depends = ["build:harness"]
+run = "open {{vars.derived}}/Build/Products/Debug/PlaybackHarness.app"
+
+[tasks.logs]
+description = "Stream the media server's request log: client address, byte range and status (Ctrl-C stops)"
+run = "log stream --level debug --style compact --predicate 'subsystem == \"me.malstrom.airlift\"'"
+
+[tasks.icon]
+description = "Rebuild apps/apple/Resources/Airlift.icon from assets/icon/build_icon.py (needs uv)"
+run = "uv run assets/icon/build_icon.py"
+
+[tasks.install]
+description = "Archive a Release build and copy it to /Applications, signed to run on this Mac"
+depends = ["generate"]
+run = [
+    "{{vars.tools}} archive --platform macos",
+    "rm -rf /Applications/Airlift.app",
+    "ditto dist/apple/Airlift-macOS.xcarchive/Products/Applications/Airlift.app /Applications/Airlift.app",
+    "codesign --force --sign - --entitlements apps/apple/macOS/App.entitlements /Applications/Airlift.app",
+]
+
+[tasks."release:archive"]
+description = "Archive a Release build without signing or credentials: `mise run release:archive`"
+depends = ["generate"]
+run = "{{vars.tools}} archive --platform macos"
+
+[tasks."release:dry-run"]
+description = "Print every step of a signed release without running any: `mise run release:dry-run -- testflight`"
+usage = 'arg "<channel>" help="developer-id or testflight"'
+run = '{{vars.tools}} release --channel "$usage_channel" --platform macos --dry-run'
+
+[tasks.release]
+description = "Sign and ship the macOS app: Developer ID + notarization (developer-id) or a TestFlight upload (testflight)"
+usage = '''
+arg "<channel>" help="developer-id or testflight"
+flag "--build <number>" help="Build number; in GitHub Actions defaults to <run number>.<attempt>, elsewhere required"
+'''
+depends = ["generate"]
+# `--filter` loads only the signing and App Store Connect items (and validates only those), so
+# another component's required items in a merged .env.schema never block a release.
+run = '''varlock run --filter 'APPLE_TEAM_ID,ASC_*' -- {{vars.tools}} release --channel "$usage_channel" --platform macos ${usage_build:+--build "$usage_build"}'''
+
+[tasks.cask]
+description = "Print the Homebrew cask for a notarized release: `mise run cask -- 1.2.0 <sha256>`"
+usage = '''
+arg "<version>"
+arg "<sha256>"
+'''
+run = '{{vars.tools}} cask --version "$usage_version" --sha256 "$usage_sha256"'
 
 [tasks.clean]
-description = "Remove build artifacts and the generated Tuist project"
-run = "rm -rf .derived-data Derived Core/.build Airlift.xcodeproj Airlift.xcworkspace"
+description = "Remove generated Xcode projects and build output"
+run = "rm -rf {{vars.derived}} dist apps/apple/Derived apps/apple/*.xcodeproj apps/apple/*.xcworkspace packages/apple/*/Tests/Harnesses/*/Derived packages/apple/*/Tests/Harnesses/*/*.xcodeproj packages/apple/*/.build apps/apple/Tools/.build"
+
+# ── Workbench ────────────────────────────────────────────────────────────────
+
+[tasks.status]
+description = "Where the work stands: current phase, next action, who acts, and Beads"
+run = "workbench workflow status --output text"
+
+[tasks.validate]
+description = "Check the project's records and its Workbench setup"
+run = ["workbench records validate --output text", "workbench project validate --output text"]
+
+[tasks."beads:sync"]
+description = "Sync this machine's Beads replica with the project's remote"
+run = "workbench beads sync --output text"
+
+[tasks."beads:claim"]
+description = "Claim a Beads item as this machine and confirm the claim survived a sync: `mise run beads:claim -- <id>`"
+run = "workbench beads claim --output text"
+
+[tasks."beads:close"]
+description = """Close a Beads item as this machine's claimant, then sync: `mise run beads:close -- <id> --reason "<reason>"`"""
+run = "workbench beads close --output text"

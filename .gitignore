@@ -2,13 +2,46 @@
 .DS_Store
 
 # Editor / IDE
-xcuserdata/
-DerivedData/
+.vscode/
+.idea/
 
-# Tuist generates the Xcode project on demand
+# The Workbench package link: machine-local, recreated by `mise install`.
+.workbench
+
+# mise — machine-local overrides and their lockfiles. mise.toml and mise.lock are committed.
+mise.local.toml
+mise.*.local.toml
+.mise.local.toml
+.mise/locks/mise.local/
+
+# hk — machine-local hook overrides. hk.pkl is committed.
+hk.local.pkl
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
+*.gate.lock*
+
+# Environment: the schema is committed, values never are.
+.env
+.env.*
+!.env.schema
+
+# Logs and temp
+*.log
+*.pid
+*.tmp
+
+# Apple: Tuist generates the Xcode projects and workspace from the manifests, which are the
+# source of truth. apps/apple/.package.resolved and each Package.resolved are committed.
 *.xcodeproj/
 *.xcworkspace/
-.derived-data/
-.build/
 Derived/
-.tuist/
+.build/
+.swiftpm/
+.derived-data/
+dist/
+xcuserdata/
+*.xcuserstate

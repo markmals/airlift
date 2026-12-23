@@ -1,5 +1,5 @@
 import ProjectDescription
 
-// Tuist takes the project root from the closest directory holding a Tuist.swift or a .git;
-// this file names the root explicitly.
+// Marks the repository root for Tuist. Both the app project (`apps/apple`) and the feature
+// harnesses (`packages/apple/*/Tests/Harnesses`) resolve against it, before and after `git init`.
 let tuist = Tuist()

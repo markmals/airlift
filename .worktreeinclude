@@ -1,0 +1,4 @@
+# What `wt step copy-ignored` carries into a new worktree: paths that are both gitignored and
+# listed here. Nothing is listed. Xcode's derived data and SwiftPM's `.build` record the absolute
+# path they were built at, so a copy in a new worktree is stale on arrival, and Tuist's generated
+# projects take seconds to recreate with `mise run setup`.
