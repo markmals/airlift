@@ -2,10 +2,10 @@
 
 import PackageDescription
 
-// Shared spacing for the AppKit adapters.
+// Shared spacing for the AppKit and UIKit adapters.
 let package = Package(
     name: "DesignSystem",
-    platforms: [.macOS(.v27)],
+    platforms: [.iOS(.v27), .macOS(.v27)],
     products: [
         .library(name: "DesignSystem", targets: ["DesignSystem"])
     ],
