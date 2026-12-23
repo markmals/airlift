@@ -13,23 +13,36 @@ public struct NetworkMacConnector: MacConnector {
         try await connect(to: ControlChannel.endpoint(of: mac), key: key)
     }
 
-    /// Connects to `endpoint`: TLS with `key`, then hellos speaking `protocolVersion`.
+    /// Connects to `endpoint`: TLS with `key`, then hellos speaking `protocolVersion`. Cancelling
+    /// the task abandons the attempt at once.
     func connect(
         to endpoint: NWEndpoint,
         key: RemoteKey,
         protocolVersion: Int = RemoteProtocol.version
     ) async throws(ConnectionFailure) -> any MacConnection {
-        let queue = DispatchQueue(label: "me.malstrom.airlift.remote.connection")
         let connection = NWConnection(to: endpoint, using: ControlChannel.parameters(key: key))
+        let result = await withTaskCancellationHandler {
+            await Self.handshake(on: connection, protocolVersion: protocolVersion)
+        } onCancel: {
+            connection.cancel()
+        }
+        return try result.get()
+    }
+
+    /// Opens `connection`, then exchanges hellos.
+    private static func handshake(on connection: NWConnection, protocolVersion: Int) async
+        -> Result<any MacConnection, ConnectionFailure>
+    {
+        let queue = DispatchQueue(label: "me.malstrom.airlift.remote.connection")
         switch await connection.open(on: queue, timeout: ControlChannel.handshakeTimeout) {
         case .ready:
             break
         case .failed(let error):
             let failure = Self.failure(for: error, on: connection.currentPath)
             connection.cancel()
-            throw failure
+            return .failure(failure)
         case .timedOut:
-            throw .unreachable
+            return .failure(.unreachable)
         }
         connection.send(.hello(RemoteHello(protocolVersion: protocolVersion)))
         let reply = await connection.receiveMessage(
@@ -38,7 +51,7 @@ public struct NetworkMacConnector: MacConnector {
         )
         guard case .hello(let hello) = reply, let mac = hello.mac else {
             connection.cancel()
-            throw .unreachable
+            return .failure(.unreachable)
         }
         let compatibility = RemoteProtocol.compatibility(
             ofPeer: hello.protocolVersion,
@@ -46,9 +59,9 @@ public struct NetworkMacConnector: MacConnector {
         )
         guard compatibility == .compatible else {
             connection.cancel()
-            throw .incompatible(compatibility)
+            return .failure(.incompatible(compatibility))
         }
-        return NetworkMacConnection(connection: connection, identity: mac)
+        return .success(NetworkMacConnection(connection: connection, identity: mac))
     }
 
     /// A TLS failure means the Mac didn't accept the key: the handshake can't complete with

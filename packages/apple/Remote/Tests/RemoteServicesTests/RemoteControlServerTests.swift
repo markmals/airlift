@@ -188,6 +188,44 @@ final class RemoteControlServerTests {
         #expect(server.port == nil)
     }
 
+    @Test(
+        "cancelling a connection attempt abandons it at once instead of waiting out the handshake"
+    )
+    func cancelledAttempt() async throws {
+        // A listener that accepts TCP and never answers TLS, like a Mac that stalls mid-handshake.
+        let silent = try NWListener(using: .tcp)
+        let accepted = Mutex<[NWConnection]>([])
+        silent.newConnectionHandler = { connection in
+            accepted.withLock { $0.append(connection) }
+            connection.start(queue: .global())
+        }
+        let ready = AsyncStream<UInt16> { continuation in
+            silent.stateUpdateHandler = { state in
+                if case .ready = state, let port = silent.port { continuation.yield(port.rawValue) }
+            }
+        }
+        silent.start(queue: .global())
+        defer {
+            silent.cancel()
+            for connection in accepted.withLock({ $0 }) { connection.cancel() }
+        }
+        var ports = ready.makeAsyncIterator()
+        let port = try #require(await ports.next())
+
+        let key = key
+        let started = ContinuousClock.now
+        let attempt = Task {
+            try await NetworkMacConnector().connect(
+                to: .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!),
+                key: key
+            )
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        attempt.cancel()
+        await #expect(throws: ConnectionFailure.self) { _ = try await attempt.value }
+        #expect(ContinuousClock.now - started < .seconds(2))
+    }
+
     @Test("a remote that closes its connection stops receiving, and others carry on")
     func remoteCloses() async throws {
         let server = try await startServer()

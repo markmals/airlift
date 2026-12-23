@@ -213,6 +213,65 @@ final class RemoteModelTests {
         #expect(model.situation == .connected(Fixtures.studio, Fixtures.paused()))
     }
 
+    @Test(
+        "a Mac chosen on its own while others are still turning up gives way to the person's choice"
+    )
+    func lateDiscoveryWhileSearching() async {
+        defaults.set(Fixtures.studio.installID.uuidString, forKey: "RemoteModel.preferredMac")
+        await start(finding: [Fixtures.laptopAd])
+        let laptop = await accept(Fixtures.laptopAd, as: Fixtures.laptop)
+        laptop.report(.nothingOpen)
+        await wait { model.chosenMac == Fixtures.laptop }
+
+        browser.emit(.found([Fixtures.laptopAd, Fixtures.studioAd]))
+        let studio = await accept(Fixtures.studioAd, as: Fixtures.studio)
+        studio.report(Fixtures.playing())
+        await wait { model.situation == .connected(Fixtures.studio, Fixtures.playing()) }
+        #expect(model.situation == .connected(Fixtures.studio, Fixtures.playing()))
+    }
+
+    @Test(
+        "without a remembered choice, a second Mac turning up while searching lets the person choose"
+    )
+    func secondMacWhileSearching() async {
+        await start(finding: [Fixtures.laptopAd])
+        let laptop = await accept(Fixtures.laptopAd, as: Fixtures.laptop)
+        laptop.report(.nothingOpen)
+        await wait { model.chosenMac == Fixtures.laptop }
+
+        browser.emit(.found([Fixtures.laptopAd, Fixtures.studioAd]))
+        _ = await accept(Fixtures.studioAd, as: Fixtures.studio)
+        await wait { model.situation == .choosing([Fixtures.laptop, Fixtures.studio]) }
+        #expect(model.situation == .choosing([Fixtures.laptop, Fixtures.studio]))
+    }
+
+    @Test("once searching has settled, a Mac turning up later doesn't take over the remote")
+    func lateMacAfterSearching() async {
+        defaults.set(Fixtures.studio.installID.uuidString, forKey: "RemoteModel.preferredMac")
+        await start(finding: [Fixtures.laptopAd])
+        let laptop = await accept(Fixtures.laptopAd, as: Fixtures.laptop)
+        laptop.report(.nothingOpen)
+        await wait { model.chosenMac == Fixtures.laptop }
+        await elapse(RemoteModel.searchPatience)
+        await settle()
+
+        browser.emit(.found([Fixtures.laptopAd, Fixtures.studioAd]))
+        _ = await accept(Fixtures.studioAd, as: Fixtures.studio)
+        await wait { model.macs.count == 2 }
+        #expect(model.situation == .connected(Fixtures.laptop, .nothingOpen))
+    }
+
+    @Test("a connection refused for local network access sends the person to Settings")
+    func connectionDeniedLocalNetwork() async {
+        await start(finding: [Fixtures.studioAd])
+        await wait { connector.pendingAttempts(to: Fixtures.studioAd) == 1 }
+        connector.fail(Fixtures.studioAd, with: .localNetworkDenied)
+        await wait { model.situation == .localNetworkDenied }
+        await elapse(RemoteModel.searchPatience)
+        await settle()
+        #expect(model.situation == .localNetworkDenied)
+    }
+
     @Test("the person can switch to another of their Macs")
     func switches() async {
         await start(finding: [Fixtures.studioAd, Fixtures.laptopAd])

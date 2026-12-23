@@ -159,10 +159,10 @@ public final class RemoteControlServer {
             listener.cancel()
             throw CancellationError()
         }
-        listener.stateUpdateHandler = { state in
-            if case .failed(let error) = state {
-                Self.log.error("The remote's listener failed: \(error, privacy: .public)")
-            }
+        listener.stateUpdateHandler = { [weak self] state in
+            guard case .failed(let error) = state else { return }
+            Self.log.error("The remote's listener failed: \(error, privacy: .public)")
+            Task { @MainActor in self?.listenerFailed(generation) }
         }
         listener.serviceRegistrationUpdateHandler = { change in
             Self.log.info(
@@ -186,6 +186,7 @@ public final class RemoteControlServer {
             let key = try keyStore.keyCreatingIfNeeded()
             guard key == listenerKey else {
                 connection.cancel()
+                Self.log.info("The remote key changed")
                 relisten(with: key)
                 return
             }
@@ -198,19 +199,28 @@ public final class RemoteControlServer {
 
     /// Replaces the listener with one that uses `key`, which iCloud Keychain delivered after the
     /// current listener started. Remotes already connected stay connected.
-    private func relisten(with key: RemoteKey) {
-        Self.log.info("The remote key changed; listening with the new key")
+    private func relisten(with key: RemoteKey, after delay: Duration = .zero) {
+        Self.log.info("The remote listens again")
         listener?.cancel()
         listener = nil
         port = nil
         listenerKey = nil
         Task {
             do {
+                try await Task.sleep(for: delay)
+                guard isRunning else { return }
                 try await listen(with: key)
             } catch {
                 Self.log.error("The remote couldn't listen again: \(error, privacy: .public)")
             }
         }
+    }
+
+    /// A listener that failed after it was ready is replaced, a moment later so a failure that
+    /// repeats can't spin.
+    private func listenerFailed(_ generation: UUID) {
+        guard isRunning, generation == listenerGeneration, let key = listenerKey else { return }
+        relisten(with: key, after: .seconds(1))
     }
 
     /// Handshake, hellos, the current playback, then the remote's commands until it leaves.

@@ -58,12 +58,13 @@ public final class RemoteModel {
         }
         let verified = macs
         if verified.count > 1 { return .choosing(verified) }
-        let failures = endpoints.values.compactMap(\.failure)
-        for case .incompatible(let compatibility) in failures {
+        for case .incompatible(let compatibility) in failures.values {
             return .incompatible(compatibility)
         }
-        if failures.contains(.unverified) { return .unverifiedOnly }
-        if patienceElapsed, !endpoints.values.contains(.connecting) { return .noAirlift }
+        if failures.values.contains(.unverified) { return .unverifiedOnly }
+        if patienceElapsed, advertised.allSatisfy({ failures[$0] == .unreachable }) {
+            return .noAirlift
+        }
         return .searching
     }
 
@@ -119,14 +120,16 @@ public final class RemoteModel {
         connections = [:]
         key = nil
         keyMissing = false
-        localNetworkDenied = false
+        browseDenied = false
         patienceElapsed = false
         advertised = []
         endpoints = [:]
+        failures = [:]
         owners = [:]
         identities = [:]
         reports = [:]
         chosenID = nil
+        chosenByPerson = false
         droppedIDs = []
     }
 
@@ -134,6 +137,7 @@ public final class RemoteModel {
     public func choose(_ mac: MacIdentity) {
         guard macs.contains(mac) else { return }
         chosenID = mac.installID
+        chosenByPerson = true
         defaults.set(mac.installID.uuidString, forKey: Self.preferredMacKey)
     }
 
@@ -167,14 +171,12 @@ public final class RemoteModel {
     private enum Endpoint: Equatable {
         case connecting
         case verified(MacIdentity)
-        case failed(ConnectionFailure)
+        /// Not connected: the last attempt failed or the connection dropped. The retry interval
+        /// tries again.
+        case idle
 
         var identity: MacIdentity? {
             if case .verified(let identity) = self { identity } else { nil }
-        }
-
-        var failure: ConnectionFailure? {
-            if case .failed(let failure) = self { failure } else { nil }
         }
     }
 
@@ -186,16 +188,21 @@ public final class RemoteModel {
 
     private var isRunning = false
     private var keyMissing = false
-    private var localNetworkDenied = false
+    private var browseDenied = false
     private var patienceElapsed = false
     private var advertised: Set<AdvertisedMac> = []
     private var endpoints: [AdvertisedMac: Endpoint] = [:]
+    /// Why each advertisement's last attempt failed, kept while a retry runs so the remote's
+    /// message doesn't flicker; cleared when the Mac accepts.
+    private var failures: [AdvertisedMac: ConnectionFailure] = [:]
     /// The Mac behind each advertisement that ever accepted the key, kept through a dropped
     /// connection so the remote knows which Mac it is reconnecting to.
     private var owners: [AdvertisedMac: UUID] = [:]
     private var identities: [UUID: MacIdentity] = [:]
     private var reports: [UUID: Report] = [:]
     private var chosenID: UUID?
+    /// Whether the person chose the Mac in this session, rather than the model on their behalf.
+    private var chosenByPerson = false
     private var droppedIDs: Set<UUID> = []
 
     @ObservationIgnored private var key: RemoteKey?
@@ -206,6 +213,11 @@ public final class RemoteModel {
 
     private var preferredID: UUID? {
         defaults.string(forKey: Self.preferredMacKey).flatMap(UUID.init(uuidString:))
+    }
+
+    /// Denied while browsing, or while connecting to an Airlift the browser found.
+    private var localNetworkDenied: Bool {
+        browseDenied || failures.values.contains(.localNetworkDenied)
     }
 
     private func isConnected(_ id: UUID) -> Bool {
@@ -220,13 +232,14 @@ public final class RemoteModel {
     private func handle(_ event: BrowseEvent) {
         switch event {
         case .localNetworkDenied:
-            localNetworkDenied = true
+            browseDenied = true
         case .found(let found):
-            localNetworkDenied = false
+            browseDenied = false
             advertised = found
             for gone in endpoints.keys where !found.contains(gone) { forget(gone) }
             if let id = chosenID, !owners.values.contains(id) {
                 chosenID = nil
+                chosenByPerson = false
                 droppedIDs.remove(id)
             }
             connectToAdvertisedMacs(retryingFailures: false)
@@ -239,6 +252,7 @@ public final class RemoteModel {
         receivers.removeValue(forKey: ad)?.cancel()
         connections.removeValue(forKey: ad)?.close()
         endpoints[ad] = nil
+        failures[ad] = nil
         if let id = owners.removeValue(forKey: ad), !owners.values.contains(id) {
             reports[id] = nil
         }
@@ -249,7 +263,7 @@ public final class RemoteModel {
         for ad in advertised {
             switch endpoints[ad] {
             case nil: connect(to: ad, key: key)
-            case .failed where retryingFailures: connect(to: ad, key: key)
+            case .idle where retryingFailures: connect(to: ad, key: key)
             default: break
             }
         }
@@ -283,9 +297,11 @@ public final class RemoteModel {
         }
         switch result {
         case .failure(let failure):
-            endpoints[ad] = .failed(failure)
+            endpoints[ad] = .idle
+            failures[ad] = failure
         case .success(let connection):
             let identity = connection.identity
+            failures[ad] = nil
             connections[ad] = connection
             endpoints[ad] = .verified(identity)
             owners[ad] = identity.installID
@@ -310,22 +326,29 @@ public final class RemoteModel {
         guard connections[ad] === connection else { return }
         connections[ad] = nil
         receivers[ad] = nil
-        endpoints[ad] = .failed(.unreachable)
+        endpoints[ad] = .idle
         let id = connection.identity.installID
         guard !isConnected(id) else { return }
         reports[id] = nil
         if chosenID == id { droppedIDs.insert(id) }
     }
 
-    /// Keeps the chosen Mac while it is still on the network; otherwise picks the Mac the person
-    /// chose before, or the only one, once no other Airlift is still answering.
+    /// Picks the Mac the person chose before, or the only one once no other Airlift is still
+    /// answering, and leaves several to the person. While the search is still settling, a Mac
+    /// picked that way gives way when the remembered Mac or a second Mac turns up; once the
+    /// person has chosen, or the search has settled, the chosen Mac stays while it is on the
+    /// network.
     private func chooseAutomatically() {
-        if let id = chosenID, owners.values.contains(id) { return }
+        if let id = chosenID, owners.values.contains(id), chosenByPerson || patienceElapsed {
+            return
+        }
         let verified = macs
         if let preferred = preferredID, verified.contains(where: { $0.installID == preferred }) {
             chosenID = preferred
         } else if verified.count == 1, !endpoints.values.contains(.connecting) {
             chosenID = verified[0].installID
+        } else if verified.count > 1 {
+            chosenID = nil
         }
     }
 
