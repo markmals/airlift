@@ -29,8 +29,8 @@ struct PlaybackModelTests {
         await wait { publisher.requests == [Clips.first] }
 
         publisher.respond(to: 0, with: Clips.published("first"))
-        await wait { model.status == .playing }
-        #expect(model.status == .playing)
+        await wait { model.status == .ready }
+        #expect(model.status == .ready)
         #expect(playing == Clips.published("first"))
     }
 
@@ -39,7 +39,7 @@ struct PlaybackModelTests {
         model.open(Clips.first)
         await wait { publisher.requests.count == 1 }
         publisher.respond(to: 0, with: Clips.published("first"))
-        await wait { model.status == .playing }
+        await wait { model.status == .ready }
 
         model.open(Clips.second)
         #expect(model.title == "Dig - S01E02")
@@ -60,7 +60,7 @@ struct PlaybackModelTests {
         let second = try #require(publisher.requests.firstIndex(of: Clips.second))
 
         publisher.respond(to: second, with: Clips.published("second"))
-        await wait { model.status == .playing }
+        await wait { model.status == .ready }
         publisher.respond(to: first, with: Clips.published("first"))
         await wait { publisher.withdrawn == [Clips.published("first")] }
         #expect(publisher.withdrawn == [Clips.published("first")])
@@ -86,5 +86,6 @@ struct PlaybackModelTests {
         publisher.respond(to: 0, with: URL(fileURLWithPath: "/nonexistent/clip.mp4"))
         await wait { model.failureMessage != nil }
         #expect(model.failureMessage != nil)
+        #expect(model.transport == nil)
     }
 }
