@@ -1,81 +1,27 @@
 {
   "fill": {
     "linear-gradient": [
-      "display-p3:0.14902,0.25098,0.47843,1.00000",
-      "display-p3:0.06275,0.10980,0.23922,1.00000"
+      "display-p3:0.56078,0.82745,1.00000,1.00000",
+      "display-p3:0.22745,0.57647,0.93333,1.00000"
     ]
   },
   "groups": [
     {
-      "name": "Play",
+      "name": "Screen",
       "layers": [
         {
           "name": "Play",
           "image-name": "Play.svg",
-          "fill": {
-            "linear-gradient": [
-              "display-p3:0.35294,0.63529,1.00000,1.00000",
-              "display-p3:0.14510,0.34118,0.90980,1.00000"
-            ]
-          }
-        }
-      ],
-      "specular": "outside",
-      "blur-material": 0.05,
-      "shadow-specializations": [
-        {
-          "value": {
-            "kind": "layer-color",
-            "opacity": 0.5
-          }
-        },
-        {
-          "appearance": "dark",
-          "value": {
-            "kind": "neutral",
-            "opacity": 0.5
-          }
-        }
-      ],
-      "translucency": {
-        "enabled": false,
-        "value": 0
-      },
-      "position-specializations": [
-        {
-          "value": {
-            "scale": 1,
-            "translation-in-points": [
-              0,
-              0
-            ]
-          }
-        },
-        {
-          "idiom": "watchOS",
-          "value": {
-            "scale": 0.84,
-            "translation-in-points": [
-              0,
-              0
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Badge",
-      "layers": [
-        {
-          "name": "Rim",
-          "image-name": "Rim.svg",
           "fill-specializations": [
             {
               "value": {
-                "linear-gradient": [
-                  "display-p3:1.00000,0.87843,0.54118,1.00000",
-                  "display-p3:0.84706,0.57647,0.17255,1.00000"
-                ]
+                "solid": "display-p3:1.00000,1.00000,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "display-p3:0.94902,0.96078,0.98039,1.00000"
               }
             },
             {
@@ -85,30 +31,43 @@
           ]
         },
         {
-          "name": "Disc",
-          "image-name": "Disc.svg",
+          "name": "Display",
+          "image-name": "Display.svg",
           "fill-specializations": [
             {
               "value": {
                 "linear-gradient": [
-                  "display-p3:1.00000,1.00000,1.00000,1.00000",
-                  "display-p3:0.86667,0.89804,0.94902,1.00000"
+                  "display-p3:0.35294,0.60784,1.00000,1.00000",
+                  "display-p3:0.16471,0.33333,0.85098,1.00000"
                 ]
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "display-p3:0.29020,0.35294,0.47059,1.00000"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Body",
+          "image-name": "Body.svg",
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "display-p3:0.11765,0.14510,0.21176,1.00000"
               }
             },
             {
               "appearance": "dark",
               "value": {
-                "linear-gradient": [
-                  "display-p3:0.91373,0.93333,0.96863,1.00000",
-                  "display-p3:0.72549,0.77255,0.85490,1.00000"
-                ]
+                "solid": "display-p3:0.22745,0.25882,0.34118,1.00000"
               }
             }
           ]
         }
       ],
-      "lighting": "individual",
       "specular": "outside",
       "blur-material": 0.05,
       "shadow-specializations": [
@@ -153,17 +112,46 @@
       ]
     },
     {
-      "name": "Wings",
+      "name": "Helicopter",
       "layers": [
         {
-          "name": "Left feather 1",
-          "image-name": "Left feather 1.svg",
+          "name": "Window",
+          "image-name": "Window.svg",
           "fill-specializations": [
             {
               "value": {
                 "linear-gradient": [
-                  "display-p3:1.00000,0.87843,0.54118,1.00000",
-                  "display-p3:0.89020,0.63529,0.22745,1.00000"
+                  "display-p3:0.89412,0.95686,1.00000,1.00000",
+                  "display-p3:0.62353,0.82745,1.00000,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "display-p3:0.81176,0.90196,0.96863,1.00000",
+                  "display-p3:0.52549,0.72549,0.87843,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "display-p3:0.29020,0.35294,0.47059,1.00000"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cabin",
+          "image-name": "Cabin.svg",
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "display-p3:1.00000,0.60392,0.36078,1.00000",
+                  "display-p3:0.94902,0.32941,0.17647,1.00000"
                 ]
               }
             },
@@ -174,122 +162,14 @@
           ]
         },
         {
-          "name": "Right feather 1",
-          "image-name": "Right feather 1.svg",
+          "name": "Tail",
+          "image-name": "Tail.svg",
           "fill-specializations": [
             {
               "value": {
                 "linear-gradient": [
-                  "display-p3:1.00000,0.87843,0.54118,1.00000",
-                  "display-p3:0.89020,0.63529,0.22745,1.00000"
-                ]
-              }
-            },
-            {
-              "appearance": "tinted",
-              "value": "system-light"
-            }
-          ]
-        },
-        {
-          "name": "Left feather 2",
-          "image-name": "Left feather 2.svg",
-          "fill-specializations": [
-            {
-              "value": {
-                "linear-gradient": [
-                  "display-p3:1.00000,0.87843,0.54118,1.00000",
-                  "display-p3:0.89020,0.63529,0.22745,1.00000"
-                ]
-              }
-            },
-            {
-              "appearance": "tinted",
-              "value": "system-light"
-            }
-          ]
-        },
-        {
-          "name": "Right feather 2",
-          "image-name": "Right feather 2.svg",
-          "fill-specializations": [
-            {
-              "value": {
-                "linear-gradient": [
-                  "display-p3:1.00000,0.87843,0.54118,1.00000",
-                  "display-p3:0.89020,0.63529,0.22745,1.00000"
-                ]
-              }
-            },
-            {
-              "appearance": "tinted",
-              "value": "system-light"
-            }
-          ]
-        },
-        {
-          "name": "Left feather 3",
-          "image-name": "Left feather 3.svg",
-          "fill-specializations": [
-            {
-              "value": {
-                "linear-gradient": [
-                  "display-p3:1.00000,0.87843,0.54118,1.00000",
-                  "display-p3:0.89020,0.63529,0.22745,1.00000"
-                ]
-              }
-            },
-            {
-              "appearance": "tinted",
-              "value": "system-light"
-            }
-          ]
-        },
-        {
-          "name": "Right feather 3",
-          "image-name": "Right feather 3.svg",
-          "fill-specializations": [
-            {
-              "value": {
-                "linear-gradient": [
-                  "display-p3:1.00000,0.87843,0.54118,1.00000",
-                  "display-p3:0.89020,0.63529,0.22745,1.00000"
-                ]
-              }
-            },
-            {
-              "appearance": "tinted",
-              "value": "system-light"
-            }
-          ]
-        },
-        {
-          "name": "Left feather 4",
-          "image-name": "Left feather 4.svg",
-          "fill-specializations": [
-            {
-              "value": {
-                "linear-gradient": [
-                  "display-p3:1.00000,0.87843,0.54118,1.00000",
-                  "display-p3:0.89020,0.63529,0.22745,1.00000"
-                ]
-              }
-            },
-            {
-              "appearance": "tinted",
-              "value": "system-light"
-            }
-          ]
-        },
-        {
-          "name": "Right feather 4",
-          "image-name": "Right feather 4.svg",
-          "fill-specializations": [
-            {
-              "value": {
-                "linear-gradient": [
-                  "display-p3:1.00000,0.87843,0.54118,1.00000",
-                  "display-p3:0.89020,0.63529,0.22745,1.00000"
+                  "display-p3:1.00000,0.60392,0.36078,1.00000",
+                  "display-p3:0.94902,0.32941,0.17647,1.00000"
                 ]
               }
             },
@@ -307,14 +187,14 @@
         {
           "value": {
             "kind": "layer-color",
-            "opacity": 0.45
+            "opacity": 0.5
           }
         },
         {
           "appearance": "dark",
           "value": {
             "kind": "neutral",
-            "opacity": 0.45
+            "opacity": 0.5
           }
         }
       ],
@@ -322,6 +202,131 @@
         "enabled": false,
         "value": 0
       },
+      "position-specializations": [
+        {
+          "value": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "idiom": "watchOS",
+          "value": {
+            "scale": 0.84,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Frame",
+      "layers": [
+        {
+          "name": "Rotors and skids",
+          "image-name": "Rotors and skids.svg",
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "display-p3:0.11765,0.14510,0.21176,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "display-p3:0.78039,0.82353,0.90196,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": "system-light"
+            }
+          ]
+        }
+      ],
+      "specular": "outside",
+      "blur-material": 0.05,
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.5
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.35
+          }
+        }
+      ],
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      },
+      "position-specializations": [
+        {
+          "value": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "idiom": "watchOS",
+          "value": {
+            "scale": 0.84,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sling",
+      "layers": [
+        {
+          "name": "Sling",
+          "image-name": "Sling.svg",
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "display-p3:0.11765,0.14510,0.21176,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "display-p3:0.78039,0.82353,0.90196,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": "system-light"
+            }
+          ]
+        }
+      ],
+      "opacity": 0.92,
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      },
+      "specular": "inside",
       "position-specializations": [
         {
           "value": {
