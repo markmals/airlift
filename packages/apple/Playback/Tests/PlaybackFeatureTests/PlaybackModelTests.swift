@@ -88,4 +88,31 @@ struct PlaybackModelTests {
         #expect(model.failureMessage != nil)
         #expect(model.transport == nil)
     }
+
+    @Test("playback failing partway reports the failure, even once the player has dropped the item")
+    func failurePartway() async throws {
+        model.open(Clips.first)
+        await wait { publisher.requests.count == 1 }
+        publisher.respond(to: 0, with: Clips.published("first"))
+        await wait { model.status == .ready }
+        let item = try #require(model.player.currentItem)
+
+        // What AVPlayer does when an AirPlay receiver gives up on the video: it posts the
+        // failure, then drops the item before the failure reaches the model.
+        let error = NSError(
+            domain: AVFoundationErrorDomain,
+            code: AVError.Code.unknown.rawValue,
+            userInfo: [NSLocalizedDescriptionKey: "The operation couldn't be completed."]
+        )
+        NotificationCenter.default.post(
+            name: AVPlayerItem.failedToPlayToEndTimeNotification,
+            object: item,
+            userInfo: [AVPlayerItemFailedToPlayToEndTimeErrorKey: error]
+        )
+        model.player.replaceCurrentItem(with: nil)
+
+        await wait { model.failureMessage != nil }
+        #expect(model.failureMessage == "The operation couldn't be completed.")
+        #expect(model.transport == nil)
+    }
 }

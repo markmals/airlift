@@ -2,7 +2,8 @@ import AVFoundation
 import PlaybackDomain
 
 /// Watches the item a player plays and reports, on the main actor, what the model mirrors: the
-/// item failing, and the transport after each change of course.
+/// item failing, whether to load or partway through, and the transport after each change of
+/// course.
 ///
 /// A change of course is a change in the player's time control status or rate, the item's
 /// duration becoming known, a jump in the item's time (any seek, whoever asked for it), or
@@ -20,7 +21,8 @@ final class PlayerItemObserver {
     }
 
     private enum Event {
-        case status
+        /// The item failed, with the error's description if it had one.
+        case failed(String?)
         case transport
     }
 
@@ -28,7 +30,7 @@ final class PlayerItemObserver {
     private let item: ObjectIdentifier
     private let report: (Change) -> Void
     private var observations: [NSKeyValueObservation] = []
-    private var timeJumps: (any NSObjectProtocol)?
+    private var notifications: [any NSObjectProtocol] = []
 
     /// Starts watching `item`, which `player` plays, and calls `report` with each change.
     init(player: AVPlayer, item: AVPlayerItem, report: @escaping (Change) -> Void) {
@@ -36,23 +38,42 @@ final class PlayerItemObserver {
         self.item = ObjectIdentifier(item)
         self.report = report
         observations = [
-            item.observe(\.status, changeHandler: onChange(.status)),
+            // KVO calls this on AVFoundation's threads, so it must not inherit main-actor
+            // isolation from this initializer.
+            item.observe(\.status) { @Sendable [weak self] item, _ in
+                guard item.status == .failed else { return }
+                let message = item.error?.localizedDescription
+                Task { @MainActor in self?.deliver(.failed(message)) }
+            },
             item.observe(\.duration, changeHandler: onChange(.transport)),
             player.observe(\.timeControlStatus, changeHandler: onChange(.transport)),
             player.observe(\.rate, changeHandler: onChange(.transport)),
             player.observe(\.isExternalPlaybackActive, changeHandler: onChange(.transport)),
         ]
-        timeJumps = NotificationCenter.default.addObserver(
-            forName: AVPlayerItem.timeJumpedNotification,
-            object: item,
-            queue: nil
-        ) { [weak self] _ in
-            Task { @MainActor in self?.deliver(.transport) }
-        }
+        let center = NotificationCenter.default
+        notifications = [
+            center.addObserver(
+                forName: AVPlayerItem.timeJumpedNotification,
+                object: item,
+                queue: nil
+            ) { [weak self] _ in
+                Task { @MainActor in self?.deliver(.transport) }
+            },
+            // A failure partway through, such as an AirPlay receiver giving up on the video.
+            center.addObserver(
+                forName: AVPlayerItem.failedToPlayToEndTimeNotification,
+                object: item,
+                queue: nil
+            ) { [weak self] notification in
+                let error = notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey]
+                let message = (error as? any Error)?.localizedDescription
+                Task { @MainActor in self?.deliver(.failed(message)) }
+            },
+        ]
     }
 
     isolated deinit {
-        if let timeJumps { NotificationCenter.default.removeObserver(timeJumps) }
+        notifications.forEach(NotificationCenter.default.removeObserver)
     }
 
     /// A change handler that delivers `event` on the main actor, wherever AVFoundation calls it.
@@ -65,13 +86,16 @@ final class PlayerItemObserver {
     }
 
     private func deliver(_ event: Event) {
-        // A replaced item's late changes say nothing about the open video.
-        guard let current = player.currentItem, ObjectIdentifier(current) == item else { return }
+        let current = player.currentItem.map(ObjectIdentifier.init)
         switch event {
-        case .status:
-            guard current.status == .failed else { return }
-            report(.failed(current.error?.localizedDescription ?? "The video couldn't be played."))
+        case .failed(let message):
+            // The player drops an item that fails partway, often before its failure gets here,
+            // so only another item in its place makes the failure stale.
+            guard current == item || current == nil else { return }
+            report(.failed(message ?? "The video couldn't be played."))
         case .transport:
+            // A replaced item's late changes say nothing about the open video.
+            guard current == item else { return }
             report(.transport(player.currentTransport))
         }
     }
