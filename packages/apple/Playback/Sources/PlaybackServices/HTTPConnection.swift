@@ -13,25 +13,42 @@ struct HTTPConnection {
     let connection: NWConnection
     let catalog: MediaCatalog
 
+    /// Serves the connection, logging when it opens and how it ends at the default level, which
+    /// the system keeps: when a TV gives up on a video, these lines are what's left to read.
     func run() async {
+        let peer = "\(connection.endpoint)"
         connection.start(queue: DispatchQueue(label: "me.malstrom.airlift.connection"))
-        defer { connection.cancel() }
+        Self.log.notice("\(peer, privacy: .public) connected")
+        let ending = await serve()
+        connection.cancel()
+        Self.log.notice("\(peer, privacy: .public) \(ending, privacy: .public)")
+    }
+
+    /// Answers requests until either side closes the connection, and says how it ended.
+    private func serve() async -> String {
         var buffer = Data()
+        var answering: HTTPRequestHead?
         do {
             while true {
                 switch try await readHead(into: &buffer) {
                 case .closed:
-                    return
+                    return "closed"
                 case .rejected(let status):
                     try await send(.rejection(status), for: nil)
-                    return
+                    return "closed after rejecting a request"
                 case .request(let request):
-                    guard try await respond(to: request) else { return }
+                    answering = request
+                    guard try await respond(to: request) else { return "closed after a response" }
+                    answering = nil
                 }
             }
         } catch {
-            // The client went away mid-response, as a TV does when it drops a range it no
-            // longer needs after a seek. Nothing is left to answer.
+            // The client went away, as a TV does mid-response when it drops a range it no longer
+            // needs after a seek, and when it gives up on the video; or the file shrank under a
+            // response. Nothing is left to answer.
+            let range =
+                answering.map { $0.field("Range") ?? "the whole file" } ?? "between requests"
+            return "dropped (\(range)): \(error)"
         }
     }
 
