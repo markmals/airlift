@@ -2,7 +2,7 @@
 id: proposal.0001
 title: iPhone Remote for Playback
 authors: [Mark Malstrom]
-status: active-review
+status: implemented
 pull-request: https://github.com/markmals/airlift/pull/3
 issues: []
 supersedes: []
