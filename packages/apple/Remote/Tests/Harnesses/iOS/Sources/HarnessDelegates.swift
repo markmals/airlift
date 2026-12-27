@@ -8,11 +8,13 @@ final class HarnessAppDelegate: UIResponder, UIApplicationDelegate {}
 
 /// The harness's composition root. It chooses fixture Macs explicitly; nothing here falls back
 /// to, or ships with, the app's network and keychain services. A Fixture menu switches the
-/// scenario, which starts a fresh remote.
+/// scenario, which starts a fresh remote; launching with `-Scenario <name>` starts with that one.
 final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
     private var model: RemoteModel?
-    private var scenario = Scenario.oneMac
+    private var scenario =
+        UserDefaults.standard.string(forKey: "Scenario").flatMap(Scenario.init(rawValue:))
+        ?? .oneMac
 
     func scene(
         _ scene: UIScene,

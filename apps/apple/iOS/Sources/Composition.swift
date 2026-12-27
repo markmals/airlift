@@ -25,8 +25,7 @@ final class Composition {
     }
 
     func makeRootViewController(for model: RemoteModel) -> UIViewController {
-        let remote = RemoteViewController(model: model) { output in Self.resolve(output) }
-        return UINavigationController(rootViewController: remote)
+        RemoteViewController(model: model) { output in Self.resolve(output) }
     }
 
     /// Carries out what the remote asks of the shell.

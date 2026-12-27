@@ -35,7 +35,7 @@ final class RemoteUIKitTests {
         controller = RemoteViewController(model: model) { recorder.outputs.append($0) }
         let scenes = UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }
         window = UIWindow(windowScene: try #require(scenes.first))
-        window.rootViewController = UINavigationController(rootViewController: controller)
+        window.rootViewController = controller
         window.makeKeyAndVisible()
     }
 
@@ -48,15 +48,28 @@ final class RemoteUIKitTests {
         return try #require(controller.view.descendant(identifier) as? View)
     }
 
-    /// The text of what the remote is telling the person instead of showing controls.
-    var message: String? {
-        (controller.contentUnavailableConfiguration as? UIContentUnavailableConfiguration)?.text
+    /// What the remote is telling the person instead of showing controls, if anything.
+    var explanation: UIContentUnavailableConfiguration? {
+        guard let view = controller.view.descendant("remote.message") as? UIContentUnavailableView,
+            !view.isHiddenInHierarchy
+        else { return nil }
+        return view.configuration as? UIContentUnavailableConfiguration
     }
+
+    /// The text of what the remote is telling the person instead of showing controls.
+    var message: String? { explanation?.text }
 
     /// Whether the person can reach the playback controls now.
     var showsControls: Bool {
-        guard let playPause = controller.view.descendant("remote.playPause") else { return false }
-        return !playPause.isHiddenInHierarchy && controller.contentUnavailableConfiguration == nil
+        guard let playPause = controller.view.descendant("remote.playPause") as? UIButton,
+            let scrubber = controller.view.descendant("remote.scrubber")
+        else { return false }
+        return playPause.isEnabled && !scrubber.isHiddenInHierarchy && explanation == nil
+    }
+
+    /// The Mac the remote says it controls.
+    func shownMac() throws -> String? {
+        try view("remote.switchMac", as: UIButton.self).configuration?.title
     }
 
     /// Connects the model to the studio Mac, which reports `playback`, and waits until the
@@ -82,7 +95,7 @@ final class RemoteUIKitTests {
     @Test("with a video ready, it shows the Mac, the title, the time, the length and the controls")
     func showsPlayback() async throws {
         await connect(reporting: Fixtures.paused(at: 724, duration: 3090))
-        #expect(controller.navigationItem.title == "Studio")
+        #expect(try shownMac() == "Studio")
         #expect(try view("remote.title", as: UILabel.self).text == "Dig - S01E02")
         #expect(try view("remote.time", as: UILabel.self).text == "12:04")
         #expect(try view("remote.duration", as: UILabel.self).text == "51:30")
@@ -151,9 +164,7 @@ final class RemoteUIKitTests {
 
         connection.report(.failed(title: "Dig - S01E02", message: "The network is unavailable."))
         await wait { message != preparing }
-        let configuration =
-            controller.contentUnavailableConfiguration as? UIContentUnavailableConfiguration
-        #expect(configuration?.secondaryText?.contains("The network is unavailable.") == true)
+        #expect(explanation?.secondaryText?.contains("The network is unavailable.") == true)
         #expect(!showsControls)
     }
 
@@ -204,9 +215,7 @@ final class RemoteUIKitTests {
         browser.emit(.localNetworkDenied)
         await wait { model.situation == .localNetworkDenied }
         await settleViews()
-        let configuration = try #require(
-            controller.contentUnavailableConfiguration as? UIContentUnavailableConfiguration
-        )
+        let configuration = try #require(explanation)
         #expect(configuration.button.title?.isEmpty == false)
         // The message's button runs this action when the person taps it.
         let action = try #require(configuration.buttonProperties.primaryAction)
@@ -236,11 +245,11 @@ final class RemoteUIKitTests {
         list.delegate?.tableView?(list, didSelectRowAt: IndexPath(row: 1, section: 0))
         #expect(model.chosenMac == Fixtures.studio)
         await settleViews()
-        #expect(controller.navigationItem.title == "Studio")
+        #expect(try shownMac() == "Studio")
         #expect(showsControls)
 
-        let switcher = try #require(controller.navigationItem.rightBarButtonItem)
-        #expect(switcher.accessibilityIdentifier == "remote.switchMac")
+        let switcher = try view("remote.switchMac", as: UIButton.self)
+        #expect(switcher.isEnabled)
         #expect(switcher.menu?.children.map(\.title) == ["Laptop", "Studio"])
     }
 }

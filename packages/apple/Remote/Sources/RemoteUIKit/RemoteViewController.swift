@@ -6,20 +6,36 @@ import RemoteDomain
 import RemoteFeature
 import UIKit
 
-/// The Remote feature's UIKit entry point: the chosen Mac's video and its controls, the list of
-/// the person's Macs to choose from, or what stands in the way.
+/// The Remote feature's UIKit entry point, laid out like a TV remote: the Mac it controls at the
+/// top, a panel with the chosen Mac's video, the list of the person's Macs, or what stands in the
+/// way, and the transport buttons below.
 ///
-/// The shell embeds it in a navigation controller, gives it the window's model, starts and stops
-/// the model with the scene, and resolves its outputs.
+/// The shell makes it the window's root, gives it the window's model, starts and stops the model
+/// with the scene, and resolves its outputs.
 public final class RemoteViewController: UIViewController, UITableViewDelegate {
     /// How often the time shown advances while the view is on screen.
     private static let tick: TimeInterval = 0.25
 
     private let model: RemoteModel
     private let output: @MainActor (RemoteOutput) -> Void
-    private let controls = PlaybackControlsView()
+    private let macPicker = MacPicker()
+    private let panel = UIView().configure {
+        $0.backgroundColor = .secondarySystemBackground
+        $0.layer.cornerRadius = 40
+        $0.layer.cornerCurve = .continuous
+        $0.clipsToBounds = true
+    }
+    private let nowPlaying = NowPlayingView()
+    private let message = UIContentUnavailableView(
+        configuration: UIContentUnavailableConfiguration.empty()
+    ).configure {
+        $0.accessibilityIdentifier = "remote.message"
+    }
     private let macList = UITableView(frame: .zero, style: .insetGrouped).configure {
         $0.accessibilityIdentifier = "remote.macs"
+        $0.backgroundColor = .clear
+        $0.insetsLayoutMarginsFromSafeArea = false
+        $0.directionalLayoutMargins = Spacing.content
     }
     private lazy var macs = UITableViewDiffableDataSource<Int, MacIdentity>(tableView: macList) {
         table,
@@ -29,19 +45,21 @@ public final class RemoteViewController: UIViewController, UITableViewDelegate {
         var content = UIListContentConfiguration.cell()
         content.text = mac.name
         content.image = UIImage(systemName: "laptopcomputer")
+        content.imageProperties.tintColor = .label
         cell.contentConfiguration = content
+        cell.backgroundConfiguration = .listCell().configured {
+            $0.backgroundColor = .tertiarySystemBackground
+        }
         return cell
     }
-    private let switcher = UIBarButtonItem(image: UIImage(systemName: "laptopcomputer")).configure {
-        $0.accessibilityIdentifier = "remote.switchMac"
-        $0.accessibilityLabel = "Choose Mac"
-    }
+    private let transport = TransportButtons()
     private var ticker: Timer?
 
     public init(model: RemoteModel, output: @escaping @MainActor (RemoteOutput) -> Void) {
         self.model = model
         self.output = output
         super.init(nibName: nil, bundle: nil)
+        overrideUserInterfaceStyle = .dark
     }
 
     @available(*, unavailable)
@@ -49,19 +67,21 @@ public final class RemoteViewController: UIViewController, UITableViewDelegate {
         fatalError("init(coder:) is not supported")
     }
 
+    override public var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
+
     override public func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
-        view.addSubview(controls)
-        controls.layout {
-            $0.centerYAnchor == view.safeAreaLayoutGuide.centerYAnchor
-            $0.leadingAnchor == view.readableContentGuide.leadingAnchor + Spacing.relaxed
-            $0.trailingAnchor == view.readableContentGuide.trailingAnchor - Spacing.relaxed
-        }
         macList.register(UITableViewCell.self, forCellReuseIdentifier: "mac")
         macList.delegate = self
-        view.addSubview(macList)
-        macList.pin(to: view)
+        for content in [nowPlaying, message, macList] as [UIView] {
+            panel.addSubview(content)
+            content.pin(to: panel)
+        }
+        view.addSubview(macPicker)
+        view.addSubview(panel)
+        view.addSubview(transport)
+        layOut()
         wireControls()
     }
 
@@ -81,20 +101,23 @@ public final class RemoteViewController: UIViewController, UITableViewDelegate {
     override public func updateProperties() {
         super.updateProperties()
         let situation = model.situation
-        navigationItem.title = model.chosenMac?.name ?? "Airlift"
-        showSwitcher(for: model.macs, chosen: model.chosenMac)
+        macPicker.show(model.macs, chosen: model.chosenMac)
         let output = output
-        contentUnavailableConfiguration = SituationMessage.configuration(for: situation) {
+        let explanation = SituationMessage.configuration(for: situation) {
             output(.openSettings)
         }
-        controls.isHidden = true
+        message.isHidden = explanation == nil
+        if let explanation { message.configuration = explanation }
+        nowPlaying.isHidden = true
         macList.isHidden = true
+        transport.showReady(false)
         switch situation {
-        case .connected(_, .ready(let title, let transport)):
-            controls.isHidden = false
-            controls.titleLabel.text = title
-            controls.showPlaying(transport.isPlaying)
-            controls.showDuration(transport.duration)
+        case .connected(_, .ready(let title, let state)):
+            nowPlaying.isHidden = false
+            nowPlaying.titleLabel.text = title
+            nowPlaying.showDuration(state.duration)
+            transport.showReady(true)
+            transport.showPlaying(state.isPlaying)
             showPosition()
         case .choosing(let choices):
             macList.isHidden = false
@@ -112,9 +135,35 @@ public final class RemoteViewController: UIViewController, UITableViewDelegate {
         if let mac = macs.itemIdentifier(for: indexPath) { model.choose(mac) }
     }
 
+    /// The Mac at the top, the panel filling the middle, and the transport buttons at the bottom,
+    /// within the readable width.
+    private func layOut() {
+        let content = view.readableContentGuide
+        let safeArea = view.safeAreaLayoutGuide
+        macPicker.layout {
+            $0.topAnchor == safeArea.topAnchor + Spacing.relaxed
+            $0.centerXAnchor == content.centerXAnchor
+            $0.widthAnchor.constraint(greaterThanOrEqualTo: content.widthAnchor, multiplier: 0.6)
+            $0.widthAnchor <= content.widthAnchor
+            $0.heightAnchor >= 52
+        }
+        panel.layout {
+            $0.topAnchor == macPicker.bottomAnchor + Spacing.relaxed * 1.5
+            $0.leadingAnchor == content.leadingAnchor
+            $0.trailingAnchor == content.trailingAnchor
+        }
+        transport.layout {
+            $0.topAnchor == panel.bottomAnchor + Spacing.relaxed * 2
+            $0.leadingAnchor == content.leadingAnchor + Spacing.standard
+            $0.trailingAnchor == content.trailingAnchor - Spacing.standard
+            $0.bottomAnchor == safeArea.bottomAnchor - Spacing.relaxed
+        }
+    }
+
     private func wireControls() {
         let model = model
-        controls.playPause.addAction(
+        macPicker.onChoose = { model.choose($0) }
+        transport.playPause.addAction(
             UIAction { _ in
                 if model.situation.transport?.isPlaying == true {
                     model.pause()
@@ -124,40 +173,22 @@ public final class RemoteViewController: UIViewController, UITableViewDelegate {
             },
             for: .primaryActionTriggered
         )
-        controls.skipBack.addAction(
+        transport.skipBack.addAction(
             UIAction { _ in model.skip(by: -10) },
             for: .primaryActionTriggered
         )
-        controls.skipForward.addAction(
+        transport.skipForward.addAction(
             UIAction { _ in model.skip(by: 10) },
             for: .primaryActionTriggered
         )
-        controls.scrubber.onSeek = { model.seek(to: $0) }
-        controls.scrubber.onScrub = { [weak self] _ in self?.showPosition() }
+        nowPlaying.scrubber.onSeek = { model.seek(to: $0) }
+        nowPlaying.scrubber.onScrub = { [weak self] _ in self?.showPosition() }
     }
 
     /// The time in the video now, advanced from the Mac's last report.
     private func showPosition() {
         guard let position = model.position(at: .now) else { return }
-        controls.showPosition(position, duration: model.situation.transport?.duration)
-    }
-
-    /// A menu of the person's Macs, offered only when there is more than one to switch between.
-    private func showSwitcher(for macs: [MacIdentity], chosen: MacIdentity?) {
-        guard macs.count > 1, chosen != nil else {
-            navigationItem.rightBarButtonItem = nil
-            return
-        }
-        let model = model
-        switcher.menu = UIMenu(
-            title: "Control",
-            children: macs.map { mac in
-                UIAction(title: mac.name, state: mac == chosen ? .on : .off) { _ in
-                    model.choose(mac)
-                }
-            }
-        )
-        navigationItem.rightBarButtonItem = switcher
+        nowPlaying.showPosition(position, duration: model.situation.transport?.duration)
     }
 }
 

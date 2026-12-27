@@ -3,8 +3,8 @@ import RemoteDomain
 import RemoteFeature
 import UIKit
 
-/// What the remote tells the person when it can't show playback controls: what is happening, or
-/// what stands in the way and what to do about it.
+/// What the remote tells the person, in its panel, when it can't show playback controls: what is
+/// happening, or what stands in the way and what to do about it.
 @MainActor
 enum SituationMessage {
     /// The message for `situation`, or nil when the remote shows controls or the list of Macs.
@@ -21,7 +21,8 @@ enum SituationMessage {
                 "Allow Local Network Access",
                 "Airlift needs local network access to find your Mac. Turn on Local Network for Airlift in Settings."
             )
-            configuration.button = .filled()
+            configuration.button = .glass()
+            configuration.button.baseForegroundColor = .label
             configuration.button.title = "Open Settings"
             configuration.buttonProperties.primaryAction = UIAction { _ in openSettings() }
             return configuration
@@ -62,6 +63,8 @@ enum SituationMessage {
         case .connecting(let mac, afterDrop: true):
             var configuration = loading("Reconnecting to \(mac.name)")
             configuration.secondaryText = "The connection to \(mac.name) dropped."
+            configuration.secondaryTextProperties.font = .preferredFont(forTextStyle: .footnote)
+            configuration.secondaryTextProperties.color = .tertiaryLabel
             return configuration
         case .connected(let mac, let playback):
             return message(for: playback, on: mac)
@@ -91,19 +94,34 @@ enum SituationMessage {
         }
     }
 
+    /// Work in progress: a spinner over a short, quiet, uppercase line.
     private static func loading(_ text: String) -> UIContentUnavailableConfiguration {
         var configuration = UIContentUnavailableConfiguration.loading()
-        configuration.text = text
+        configuration.text = text.localizedUppercase
+        configuration.textProperties.font = .preferredFont(forTextStyle: .subheadline)
+            .withWeight(.semibold)
+        configuration.textProperties.color = .secondaryLabel
+        configuration.background = .clear()
         return configuration
     }
 
+    /// Something in the way: a quiet symbol, what it is, and what to do about it.
     private static func message(symbol: String, _ text: String, _ secondaryText: String)
         -> UIContentUnavailableConfiguration
     {
         var configuration = UIContentUnavailableConfiguration.empty()
         configuration.image = UIImage(systemName: symbol)
+        configuration.imageProperties.tintColor = .secondaryLabel
+        configuration.imageProperties.preferredSymbolConfiguration = .init(
+            pointSize: 36,
+            weight: .light
+        )
         configuration.text = text
+        configuration.textProperties.font = .preferredFont(forTextStyle: .headline)
         configuration.secondaryText = secondaryText
+        configuration.secondaryTextProperties.font = .preferredFont(forTextStyle: .footnote)
+        configuration.secondaryTextProperties.color = .secondaryLabel
+        configuration.background = .clear()
         return configuration
     }
 }
