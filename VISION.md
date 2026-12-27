@@ -1,6 +1,6 @@
 ---
 title: A Vision for Airlift
-updated: 2026-12-22
+updated: 2026-12-27
 ---
 
 # A Vision for Airlift
@@ -15,6 +15,7 @@ Airlift is a Mac app for people who keep video files on their Mac and watch them
 - Playing a file through Airlift feels like playing it in QuickTime: open it, pick the TV, watch, seek.
 - When a video doesn't reach the TV, the person can see why: no network, a server that didn't start, or a receiver that never asked for the file.
 - The Mac shares nothing beyond the file the person opened.
+- From their iPhone, the person can play, pause and seek what the Mac is playing, and nobody else on the network can.
 
 ## Minimum viable product
 
@@ -40,6 +41,7 @@ A person opens a local video in Airlift (from the open panel, by dropping it on 
 
 ## Revision history
 
-| Date       | Change               | Related proposal |
-| ---------- | -------------------- | ---------------- |
-| 2026-12-22 | Created this vision. | N/A              |
+| Date       | Change                                     | Related proposal                                 |
+| ---------- | ------------------------------------------ | ------------------------------------------------ |
+| 2026-12-22 | Created this vision.                       | N/A                                              |
+| 2026-12-27 | Added controlling playback from an iPhone. | [proposal.0001](proposals/0001-iphone-remote.md) |
