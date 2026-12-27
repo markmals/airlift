@@ -1,14 +1,24 @@
 import AppKit
 import PlaybackServices
+import RemoteServices
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    /// The composition root: the media server's publisher behind the app's one window.
+    /// The composition root: the media server's publisher behind the app's one window, and the
+    /// remote's control server wired to that window's model.
     let player = PlayerWindow(publisher: LocalNetworkPublisher())
+    private lazy var remote = RemoteWiring(
+        model: player.model,
+        server: RemoteControlServer(
+            keyStore: KeychainRemoteKeyStore(bundle: .main),
+            identity: RemoteWiring.identity()
+        )
+    )
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = MainMenu.make()
         player.show()
+        remote.start()
     }
 
     /// Videos opened from Finder: Open With, or a drop on the Dock icon.

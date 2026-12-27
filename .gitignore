@@ -42,6 +42,7 @@ Derived/
 .build/
 .swiftpm/
 .derived-data/
+.derived-data-ios/
 dist/
 xcuserdata/
 *.xcuserstate

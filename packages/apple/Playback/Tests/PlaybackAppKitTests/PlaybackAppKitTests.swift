@@ -49,6 +49,7 @@ struct PlaybackAppKitTests {
     func player() async throws {
         let empty = try view("playback.empty", as: NSView.self)
         let player = try view("playback.player", as: AVPlayerView.self)
+        await wait { player.player === model.player }
         #expect(player.player === model.player)
 
         model.open(Clips.first)
@@ -57,18 +58,21 @@ struct PlaybackAppKitTests {
         #expect(!player.isHidden)
     }
 
-    @Test("a failure shows in the banner, and the next open clears it")
+    @Test("a failure shows in the banner and detaches the player; the next open undoes both")
     func failure() async throws {
         let label = try view("playback.failure", as: NSTextField.self)
+        let player = try view("playback.player", as: AVPlayerView.self)
         model.open(Clips.first)
         await wait { publisher.requests.count == 1 }
         publisher.fail(0, with: NetworkUnavailable())
         await wait { !label.isHiddenOrHasHiddenAncestor }
         #expect(label.stringValue == "The network is unavailable.")
+        #expect(player.player == nil)
 
         model.open(Clips.second)
         await wait { label.isHiddenOrHasHiddenAncestor }
         #expect(label.isHiddenOrHasHiddenAncestor)
+        #expect(player.player === model.player)
     }
 
     @Test("a dropped movie file opens; other files don't")

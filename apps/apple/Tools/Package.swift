@@ -2,9 +2,10 @@
 
 import PackageDescription
 
-// Host-side tooling for the Apple app: release orchestration and the Homebrew cask. Mise runs it
-// with `swift run --package-path apps/apple/Tools apple-tools <command>`.
-// Nothing here ships in the app.
+// Host-side tooling for the Apple apps: the iPhone simulator to test on, release orchestration
+// and the Homebrew cask. Mise runs it with
+// `swift run --package-path apps/apple/Tools apple-tools <command>`. Nothing here ships in the
+// apps.
 let package = Package(
     name: "AppleTools",
     platforms: [.macOS(.v15)],

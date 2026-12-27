@@ -25,6 +25,8 @@ postinstall = 'ln -sfn "$(mise where github:markmals/workbench)" "{{config_root}
 [vars]
 workspace = "apps/apple/Airlift.xcworkspace"
 derived = ".derived-data"
+# The iPhone builds keep their own derived data, so they can run beside the Mac builds.
+derived_ios = ".derived-data-ios"
 tools = "xcrun swift run --quiet --package-path apps/apple/Tools apple-tools"
 
 [tasks.setup]
@@ -32,6 +34,7 @@ description = "Idempotent bootstrap: Swift packages, Beads, git hooks and the Xc
 run = [
     # Frozen: fails rather than moving a pin that Package.resolved records.
     "xcrun swift package --package-path packages/apple/Playback resolve --force-resolved-versions",
+    "xcrun swift package --package-path packages/apple/Remote resolve --force-resolved-versions",
     "if [ -f .beads/config.yaml ]; then bd bootstrap --yes; else bd init --non-interactive --prefix airlift --skip-agents --skip-hooks; fi",
     "bd config set export.auto true",
     "bd config set dolt.auto-push false",
@@ -41,8 +44,8 @@ run = [
 
 [tasks.check]
 alias = "c"
-description = "The blocking gate: package, tool and macOS app tests, the harness build, lint, records"
-depends = ["test", "build:harness"]
+description = "The blocking gate: package, tool, macOS and iPhone app tests, the harness builds, lint, records"
+depends = ["test", "build:harness", "build:harness:remote"]
 run = ["hk check --all", "mise run validate"]
 
 [tasks.fmt]
@@ -60,12 +63,15 @@ run = "tuist generate --no-open --path apps/apple"
 
 [tasks.test]
 alias = "t"
-description = "Run the package, tool and macOS app tests"
-depends = ["test:packages", "test:tools", "test:macos"]
+description = "Run the package, tool, macOS app and iPhone app tests"
+depends = ["test:packages", "test:tools", "test:macos", "test:ios"]
 
 [tasks."test:packages"]
-description = "Run the feature packages' Swift Testing suites headlessly (domain, feature, server, AppKit)"
-run = "xcrun swift test --package-path packages/apple/Playback"
+description = "Run the feature packages' Swift Testing suites headlessly (domain, feature, servers, AppKit)"
+run = [
+    "xcrun swift test --package-path packages/apple/Playback",
+    "xcrun swift test --package-path packages/apple/Remote",
+]
 
 [tasks."test:tools"]
 description = "Run the release and simulator tooling's tests"
@@ -76,9 +82,14 @@ description = "Run the macOS app's tests inside the app"
 depends = ["generate"]
 run = "xcodebuild test -quiet -workspace {{vars.workspace}} -scheme Airlift-macOS -destination platform=macOS -derivedDataPath {{vars.derived}}"
 
+[tasks."test:ios"]
+description = "Run the iPhone app's tests, including the UIKit adapter's, on an iPhone simulator (SIMULATOR_NAME picks one)"
+depends = ["generate"]
+run = 'xcodebuild test -quiet -workspace {{vars.workspace}} -scheme Airlift-iOS -destination "id=$({{vars.tools}} simulator)" -derivedDataPath {{vars.derived_ios}}'
+
 [tasks.build]
 alias = "b"
-description = "Build the macOS app"
+description = "Build the macOS app signed to run locally, without the remote"
 depends = ["generate"]
 run = "xcodebuild build -quiet -workspace {{vars.workspace}} -scheme Airlift-macOS -destination platform=macOS -derivedDataPath {{vars.derived}}"
 
@@ -89,20 +100,44 @@ depends = ["generate"]
 wait_for = ["test:macos"]
 run = "xcodebuild build -quiet -workspace {{vars.workspace}} -scheme PlaybackHarness-macOS -destination platform=macOS -derivedDataPath {{vars.derived}}"
 
+[tasks."build:harness:remote"]
+description = "Build the Remote feature's iPhone harness for the simulator"
+depends = ["generate"]
+# Shares derived data with the iPhone tests, so it waits for them instead of racing.
+wait_for = ["test:ios"]
+run = "xcodebuild build -quiet -workspace {{vars.workspace}} -scheme RemoteHarness-iOS -destination 'generic/platform=iOS Simulator' -derivedDataPath {{vars.derived_ios}}"
+
 [tasks.dev]
 alias = "d"
-description = "Build and open the macOS app; pass video files to open them: `mise run dev -- clip.mp4`"
+description = "Build the macOS app signed with the team, so it has the remote, and open it: `mise run dev -- clip.mp4`"
 usage = 'arg "[files]" help="Videos to open" var=#true'
-depends = ["build"]
-run = 'open -a "$PWD/{{vars.derived}}/Build/Products/Debug/Airlift.app" ${usage_files:-}'
+depends = ["generate"]
+# Signing with the team adds the remote key's keychain group, which needs a provisioning profile;
+# Xcode creates it with the Xcode account on this Mac, registering the Mac with the team the
+# first time.
+run = [
+    """varlock run --filter APPLE_TEAM_ID -- sh -c 'xcodebuild build -quiet -workspace {{vars.workspace}} -scheme Airlift-macOS -destination platform=macOS -derivedDataPath {{vars.derived}} -allowProvisioningUpdates -allowProvisioningDeviceRegistration CODE_SIGN_STYLE=Automatic "CODE_SIGN_IDENTITY=Apple Development" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" AIRLIFT_ENTITLEMENTS=TeamSigned.entitlements'""",
+    'open -a "$PWD/{{vars.derived}}/Build/Products/Debug/Airlift.app" ${usage_files:-}',
+]
 
 [tasks.harness]
 description = "Build and open the Playback feature's macOS harness"
 depends = ["build:harness"]
 run = "open {{vars.derived}}/Build/Products/Debug/PlaybackHarness.app"
 
+[tasks."harness:remote"]
+description = "Build the Remote feature's iPhone harness and open it in the simulator (SIMULATOR_NAME picks one)"
+depends = ["build:harness:remote"]
+run = """
+device=$({{vars.tools}} simulator)
+xcrun simctl boot "$device" 2>/dev/null || true
+open "$(xcode-select -p)/../Applications/DeviceHub.app"
+xcrun simctl install "$device" {{vars.derived_ios}}/Build/Products/Debug-iphonesimulator/RemoteHarness.app
+xcrun simctl launch "$device" me.malstrom.airlift.remote-harness
+"""
+
 [tasks.logs]
-description = "Stream the media server's request log: client address, byte range and status (Ctrl-C stops)"
+description = "Stream Airlift's log: the media server's connections and requests (client, byte range, status) and the remote's listener (Ctrl-C stops)"
 run = "log stream --level debug --style compact --predicate 'subsystem == \"me.malstrom.airlift\"'"
 
 [tasks.icon]
@@ -110,14 +145,25 @@ description = "Rebuild apps/apple/Resources/Airlift.icon from assets/icon/build_
 run = "uv run assets/icon/build_icon.py"
 
 [tasks.install]
-description = "Archive a Release build and copy it to /Applications, signed to run on this Mac"
+description = "Archive a Release build signed with the team, so it has the remote, and copy it to /Applications"
 depends = ["generate"]
 run = [
-    "{{vars.tools}} archive --platform macos",
+    """varlock run --filter APPLE_TEAM_ID -- sh -c '{{vars.tools}} archive --platform macos --team "$APPLE_TEAM_ID"'""",
     "rm -rf /Applications/Airlift.app",
     "ditto dist/apple/Airlift-macOS.xcarchive/Products/Applications/Airlift.app /Applications/Airlift.app",
-    "codesign --force --sign - --entitlements apps/apple/macOS/App.entitlements /Applications/Airlift.app",
 ]
+
+[tasks.publish]
+description = "Build the iPhone app with development signing and publish it to the pkg server: `mise run publish -- --notes '…'`"
+depends = ["generate"]
+dir = "apps/apple"
+env = { XCODE_XCCONFIG_FILE = "{{config_root}}/apps/apple/Config/Publish.xcconfig" }
+usage = '''
+flag "--notes <notes>" help="Release notes members see"
+flag "--dry-run" help="Check everything and publish nothing"
+flag "--allow-compatibility-changes" help="Publish a build whose entitlements changed; --notes must say how"
+'''
+run = '''varlock run --path "{{config_root}}/" --filter APPLE_TEAM_ID -- sh -c 'pkg server publish --team "$APPLE_TEAM_ID" --allow-provisioning-updates $([ "$usage_dry_run" = true ] && echo --dry-run) $([ "$usage_allow_compatibility_changes" = true ] && echo --allow-compatibility-changes) ${usage_notes:+--notes "$usage_notes"}''''
 
 [tasks."release:archive"]
 description = "Archive a Release build without signing or credentials: `mise run release:archive`"
@@ -150,7 +196,7 @@ run = '{{vars.tools}} cask --version "$usage_version" --sha256 "$usage_sha256"'
 
 [tasks.clean]
 description = "Remove generated Xcode projects and build output"
-run = "rm -rf {{vars.derived}} dist apps/apple/Derived apps/apple/*.xcodeproj apps/apple/*.xcworkspace packages/apple/*/Tests/Harnesses/*/Derived packages/apple/*/Tests/Harnesses/*/*.xcodeproj packages/apple/*/.build apps/apple/Tools/.build"
+run = "rm -rf {{vars.derived}} {{vars.derived_ios}} dist apps/apple/Derived apps/apple/*.xcodeproj apps/apple/*.xcworkspace packages/apple/*/Tests/Harnesses/*/Derived packages/apple/*/Tests/Harnesses/*/*.xcodeproj packages/apple/*/.build apps/apple/Tools/.build"
 
 # ── Workbench ────────────────────────────────────────────────────────────────
 

@@ -4,7 +4,7 @@
 <dict>
     <key>com.apple.security.app-sandbox</key>
     <true/>
-    <!-- The media server: TVs connect to it to stream the open video. -->
+    <!-- The media server and the remote's control server: TVs and remotes connect to them. -->
     <key>com.apple.security.network.server</key>
     <true/>
     <!-- The player itself loads the published URL from the media server. -->

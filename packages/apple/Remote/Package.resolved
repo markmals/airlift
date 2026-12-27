@@ -1,0 +1,15 @@
+{
+  "originHash" : "de64a236723dfd9e5741a2aacf104b8402ed8856d2c19a4583edc71af0db0bea",
+  "pins" : [
+    {
+      "identity" : "cider",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/markmals/Cider",
+      "state" : {
+        "revision" : "c8a47b37a0665e9cce8ee9ca66c2c43c3cb1c2e0",
+        "version" : "0.1.0"
+      }
+    }
+  ],
+  "version" : 3
+}

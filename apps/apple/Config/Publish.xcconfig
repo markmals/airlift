@@ -1,0 +1,4 @@
+// Development signing for `mise run publish`, which hands this file to xcodebuild through
+// XCODE_XCCONFIG_FILE. pkg passes the team; Xcode creates or updates the provisioning profile.
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_IDENTITY = Apple Development

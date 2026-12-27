@@ -1,6 +1,10 @@
+#if canImport(AppKit)
 import AppKit
+#else
+import UIKit
+#endif
 
-/// The product's spacing scale, shared by the AppKit adapters so related views line up.
+/// The product's spacing scale, shared by the AppKit and UIKit adapters so related views line up.
 public enum Spacing {
     /// Between a label and the value it describes.
     public static let tight: CGFloat = 4
