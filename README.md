@@ -72,3 +72,7 @@ Every pull request carries a change file (`workbench change-files create`). On `
 Both channels ship the same sandboxed app, signed with a provisioning profile so it can use the remote's keychain group. The iPhone app isn't part of a release: `mise run publish` sends it to pkg. The cask also needs `HOMEBREW_TAP` (`<owner>/homebrew-tap`). The workflow numbers each build `<run number>.<attempt>`, so a re-run never reuses one; a release run anywhere else needs `--build <number>`. Credentials belong in a GitHub environment named `release`, limited to `main`: the App Store Connect items in `.env.schema`, `DEVELOPER_ID_P12_BASE64`, `DEVELOPER_ID_P12_PASSWORD` and `HOMEBREW_TAP_TOKEN`. Only the jobs that sign, upload or push use that environment. Locally, `mise run release:dry-run -- testflight` (or `-- developer-id`) shows what a release does.
 
 The first release is 0.1.0, whatever its change files say: until a release reaches the repository variable `RELEASE_VERSION` (0.1.0 when unset), the Prepare release workflow uses that variable as the next version. Set it to `1.0.0` to declare a stable release.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
