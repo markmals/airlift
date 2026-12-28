@@ -3,5 +3,5 @@
 // Knope writes MARKETING_VERSION when it prepares a release (see knope.toml); never edit it by
 // hand. CURRENT_PROJECT_VERSION is the build number: the release tool overrides it per upload,
 // because App Store Connect rejects a build number it has already seen.
-MARKETING_VERSION = 0.0.0
+MARKETING_VERSION = 0.1.0
 CURRENT_PROJECT_VERSION = 1
