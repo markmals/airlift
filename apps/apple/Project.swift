@@ -36,7 +36,7 @@ let project = Project(
     packages: [
         // The same Cider requirement as the feature packages, for the AppKit shell's bindings.
         .remote(
-            url: "https://github.com/markmals/Cider",
+            url: "https://github.com/proj-theseus/Cider",
             requirement: .upToNextMinor(from: "0.1.0")
         ),
         .local(path: "../../packages/apple/Playback"),

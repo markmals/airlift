@@ -25,7 +25,7 @@ let package = Package(
         .library(name: "RemoteTestSupport", targets: ["RemoteTestSupport"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/markmals/Cider", .upToNextMinor(from: "0.1.0")),
+        .package(url: "https://github.com/proj-theseus/Cider", .upToNextMinor(from: "0.1.0")),
         .package(path: "../DesignSystem"),
     ],
     targets: [
