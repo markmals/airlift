@@ -13,7 +13,7 @@ struct PlayerWindowTests {
     let player: PlayerWindow
 
     init() {
-        player = PlayerWindow(publisher: publisher)
+        player = PlayerWindow(publisher: publisher, renderers: FakeRenderers())
     }
 
     @Test("the window's title follows the open video")

@@ -14,7 +14,7 @@ struct RemoteWiringTests {
     let model: PlaybackModel
 
     init() {
-        model = PlaybackModel(publisher: publisher)
+        model = PlaybackModel(publisher: publisher, renderers: FakeRenderers())
     }
 
     /// Opens the fixture video and waits until it plays with a known length.

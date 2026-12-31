@@ -4,9 +4,9 @@ import RemoteServices
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    /// The composition root: the media server's publisher behind the app's one window, and the
-    /// remote's control server wired to that window's model.
-    let player = PlayerWindow(publisher: LocalNetworkPublisher())
+    /// The composition root: the media server's publisher and the DLNA renderers on the network
+    /// behind the app's one window, and the remote's control server wired to that window's model.
+    let player = PlayerWindow(publisher: LocalNetworkPublisher(), renderers: DLNARenderers())
     private lazy var remote = RemoteWiring(
         model: player.model,
         server: RemoteControlServer(
@@ -18,6 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = MainMenu.make()
         player.show()
+        // Look for TVs now, so the TV menu lists them the first time it opens.
+        player.model.findRenderers()
         remote.start()
     }
 

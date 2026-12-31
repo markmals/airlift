@@ -12,7 +12,7 @@ struct PlaybackModelTests {
     let model: PlaybackModel
 
     init() {
-        model = PlaybackModel(publisher: publisher)
+        model = PlaybackModel(publisher: publisher, renderers: FakeRenderers())
     }
 
     /// The URL the player is loading, if any.

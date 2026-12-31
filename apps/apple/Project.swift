@@ -78,7 +78,7 @@ let project = Project(
                 "LSApplicationCategoryType": "public.app-category.video",
                 "NSMainStoryboardFile": "",
                 "NSLocalNetworkUsageDescription":
-                    "Airlift serves the video you open to your AirPlay TV over your local network, and lets your iPhone control what it plays.",
+                    "Airlift serves the video you open to your TV over your local network, finds TVs that can play it, and lets your iPhone control what it plays.",
                 "NSBonjourServices": bonjourServices,
                 "RemoteKeychainGroup": remoteKeychainGroup,
                 // Offers Airlift in Finder's Open With menu for videos without claiming them.

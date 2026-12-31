@@ -2,12 +2,12 @@ import AppKit
 import PlaybackAppKit
 import PlaybackFeature
 
-/// The harness's composition root. It chooses the fixture publisher explicitly; nothing here
-/// falls back to, or ships with, the product's media server.
+/// The harness's composition root. It chooses the fixture publisher and renderers explicitly;
+/// nothing here falls back to, or ships with, the product's media server or DLNA search.
 @MainActor
 final class HarnessDelegate: NSObject, NSApplicationDelegate {
     private let publisher = FixturePublisher()
-    private lazy var model = PlaybackModel(publisher: publisher)
+    private lazy var model = PlaybackModel(publisher: publisher, renderers: FixtureRenderers())
     private var window: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -18,6 +18,7 @@ final class HarnessDelegate: NSObject, NSApplicationDelegate {
             }
         }
         let window = NSWindow(contentViewController: content)
+        window.addTitlebarAccessoryViewController(RendererAccessoryViewController(model: model))
         window.title = "Playback Harness"
         window.isReleasedWhenClosed = false
         window.center()

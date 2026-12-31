@@ -3,14 +3,15 @@ import PlaybackAppKit
 import PlaybackFeature
 import UIObservationBinding
 
-/// The app's one window: the Playback feature, titled after the open video.
+/// The app's one window: the Playback feature, titled after the open video, with its TV menu in
+/// the title bar.
 @MainActor
 final class PlayerWindow: NSObject {
     let model: PlaybackModel
     let window: NSWindow
 
-    init(publisher: any MediaPublisher) {
-        model = PlaybackModel(publisher: publisher)
+    init(publisher: any MediaPublisher, renderers: any MediaRenderers) {
+        model = PlaybackModel(publisher: publisher, renderers: renderers)
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 896, height: 504),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -21,6 +22,7 @@ final class PlayerWindow: NSObject {
         window.contentViewController = PlaybackViewController(model: model) { [weak self] output in
             self?.resolve(output)
         }
+        window.addTitlebarAccessoryViewController(RendererAccessoryViewController(model: model))
         window.contentMinSize = NSSize(width: 640, height: 360)
         window.isReleasedWhenClosed = false
         let model = model

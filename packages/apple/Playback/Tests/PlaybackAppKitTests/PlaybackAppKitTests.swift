@@ -21,7 +21,7 @@ struct PlaybackAppKitTests {
     init() {
         // Controls send their actions through NSApp, which a test process doesn't create.
         _ = NSApplication.shared
-        model = PlaybackModel(publisher: publisher)
+        model = PlaybackModel(publisher: publisher, renderers: FakeRenderers())
         let recorder = recorder
         controller = PlaybackViewController(model: model) { recorder.outputs.append($0) }
         window = NSWindow(contentViewController: controller)
@@ -41,7 +41,7 @@ struct PlaybackAppKitTests {
         #expect(!empty.isHidden)
         #expect(player.isHidden)
 
-        try view("playback.open", as: NSButton.self).performClick(nil)
+        try view("playback.open", as: NSButton.self).click()
         #expect(outputs == [.chooseVideo])
     }
 
@@ -106,13 +106,4 @@ struct PlaybackAppKitTests {
 @MainActor
 private final class OutputRecorder {
     var outputs: [PlaybackOutput] = []
-}
-
-extension NSView {
-    /// The first view in this hierarchy, this one included, with `identifier`.
-    @MainActor
-    fileprivate func descendant(_ identifier: String) -> NSView? {
-        if accessibilityIdentifier() == identifier { return self }
-        return subviews.lazy.compactMap { $0.descendant(identifier) }.first
-    }
 }
