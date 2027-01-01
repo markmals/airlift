@@ -137,7 +137,7 @@ xcrun simctl launch "$device" me.malstrom.airlift.remote-harness
 """
 
 [tasks.logs]
-description = "Stream Airlift's log: the media server's connections and requests (client, byte range, status) and the remote's listener (Ctrl-C stops)"
+description = "Stream Airlift's log: the media server's connections and requests (client, byte range, status), the remote's listener and DLNA TVs (Ctrl-C stops)"
 run = "log stream --level debug --style compact --predicate 'subsystem == \"me.malstrom.airlift\"'"
 
 [tasks.icon]

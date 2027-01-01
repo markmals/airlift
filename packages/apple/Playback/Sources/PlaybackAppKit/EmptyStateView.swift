@@ -59,31 +59,8 @@ final class EmptyStateView: NSView {
     }
 }
 
-/// A push button that runs a closure, so no target has to outlive it.
-private final class ActionButton: NSButton {
-    private let run: @MainActor () -> Void
-
-    init(title: String, action: @escaping @MainActor () -> Void) {
-        run = action
-        super.init(frame: .zero)
-        self.title = title
-        bezelStyle = .push
-        target = self
-        self.action = #selector(runAction)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) is not supported")
-    }
-
-    @objc private func runAction() {
-        run()
-    }
-}
-
 extension NSFont {
-    fileprivate var bold: NSFont {
+    var bold: NSFont {
         NSFontManager.shared.convert(self, toHaveTrait: .boldFontMask)
     }
 }

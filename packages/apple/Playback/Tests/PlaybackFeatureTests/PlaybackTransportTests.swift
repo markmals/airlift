@@ -13,7 +13,7 @@ struct PlaybackTransportTests {
     let model: PlaybackModel
 
     init() {
-        model = PlaybackModel(publisher: publisher)
+        model = PlaybackModel(publisher: publisher, renderers: FakeRenderers())
     }
 
     /// Opens the fixture video and waits until the player knows its duration.
@@ -81,6 +81,9 @@ struct PlaybackTransportTests {
     func noTicks() async throws {
         try await openVideo()
         await wait { (model.transport?.rate ?? 0) > 0 }
+        // Changes from starting to play reach the model a main-actor turn later; on a busy
+        // machine some arrive after playback is already under way.
+        await settle()
         let playing = try #require(model.transport)
         #expect(playing.rate == 1)
 

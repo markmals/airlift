@@ -14,6 +14,10 @@ Keep the Mac awake and Airlift open while you watch, because the TV reads the fi
 
 Only files you open are served, each under a random token, and the server lists nothing, so other devices on the network can't browse your Mac.
 
+## TVs without AirPlay
+
+TVs without AirPlay, such as many of LG's webOS TVs from 2018 and earlier, often play video over DLNA instead: they fetch a video from an address another device gives them. Click the TV button at the right end of Airlift's title bar, choose the TV, and Airlift hands it the same address. The window then works as the TV's remote, and so does the iPhone app. [Playing on a TV Without AirPlay](guides/dlna-tvs.md) covers using it and what its messages mean.
+
 ## iPhone remote
 
 Airlift for iPhone plays, pauses, scrubs and skips the video Airlift plays on your Mac, and shows its title and time. It finds your Mac on the local network and trusts it through a key Airlift keeps in your iCloud Keychain, so it needs the same Apple Account on both devices, with iCloud Keychain on, and the same Wi-Fi. It is published to pkg for pkg administrators. [Controlling Airlift From an iPhone](guides/iphone-remote.md) covers using it and what each message it shows means.
@@ -34,18 +38,18 @@ Open `apps/apple/Airlift.xcworkspace` in Xcode after `mise run setup`.
 
 ## Everyday commands
 
-| Command                           | Does                                                                                            |
-| --------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `mise run check`                  | The blocking gate CI runs.                                                                      |
-| `mise run fmt`                    | Formats every file (swift-format, dprint).                                                      |
-| `mise run test`                   | Package, tool, macOS app and iPhone app tests.                                                  |
-| `mise run dev`                    | Run the Mac app; `mise run dev -- clip.mp4` opens a video in it.                                |
-| `mise run logs`                   | Each request the server answers (client address, byte range, status) and the remote's listener. |
-| `mise run harness`                | Run the Playback feature on its own with a fixture publisher.                                   |
-| `mise run harness:remote`         | Run the iPhone remote in the simulator with fixture Macs.                                       |
-| `mise run publish -- --notes "…"` | Build the iPhone app and publish it to pkg.                                                     |
-| `mise run icon`                   | Rebuild the app icon from `assets/icon/build_icon.py` (needs `uv`).                             |
-| `mise run status`                 | Where the work stands.                                                                          |
+| Command                           | Does                                                                                                      |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `mise run check`                  | The blocking gate CI runs.                                                                                |
+| `mise run fmt`                    | Formats every file (swift-format, dprint).                                                                |
+| `mise run test`                   | Package, tool, macOS app and iPhone app tests.                                                            |
+| `mise run dev`                    | Run the Mac app; `mise run dev -- clip.mp4` opens a video in it.                                          |
+| `mise run logs`                   | Each request the server answers (client address, byte range, status), the remote's listener and DLNA TVs. |
+| `mise run harness`                | Run the Playback feature on its own with a fixture publisher and fixture TVs.                             |
+| `mise run harness:remote`         | Run the iPhone remote in the simulator with fixture Macs.                                                 |
+| `mise run publish -- --notes "…"` | Build the iPhone app and publish it to pkg.                                                               |
+| `mise run icon`                   | Rebuild the app icon from `assets/icon/build_icon.py` (needs `uv`).                                       |
+| `mise run status`                 | Where the work stands.                                                                                    |
 
 If a TV can't play something, `mise run logs` shows whether the TV is reaching Airlift at all. If the iPhone finds no Mac, it shows whether the remote is listening.
 
