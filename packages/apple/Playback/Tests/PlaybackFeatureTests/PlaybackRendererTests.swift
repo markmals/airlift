@@ -209,6 +209,42 @@ struct PlaybackRendererTests {
         #expect(model.transport?.isPlaying == false)
     }
 
+    @Test("quitting stops the renderer before it returns")
+    func stopForQuitting() async throws {
+        try await openPausedVideo(at: 0)
+        try await playOnTV()
+        model.play()
+        renderers.delay(.stop, by: .milliseconds(200))
+
+        await model.stopRenderer(within: .seconds(5))
+        #expect(renderers.commands.last == .stop(on: tv.id))
+        #expect(renderers.reported.activity == .stopped)
+        #expect(model.destination == .mac)
+        #expect(model.player.rate == 0)
+    }
+
+    @Test("quitting right after coming back to the Mac waits for that stop")
+    func quitAfterReturning() async throws {
+        try await openPausedVideo(at: 0)
+        try await playOnTV()
+        renderers.delay(.stop, by: .milliseconds(200))
+        model.play(on: .mac)
+
+        await model.stopRenderer(within: .seconds(5))
+        #expect(renderers.commands.last == .stop(on: tv.id))
+    }
+
+    @Test("quitting waits no longer than its limit for a renderer that doesn't answer")
+    func quitWithSilentRenderer() async throws {
+        try await openPausedVideo(at: 0)
+        try await playOnTV()
+        renderers.delay(.stop, by: .seconds(30))
+
+        let started = ContinuousClock.now
+        await model.stopRenderer(within: .milliseconds(100))
+        #expect(ContinuousClock.now - started < .seconds(5))
+    }
+
     @Test("a renderer that won't load the video sends playback back to the Mac and says why")
     func refusedLoad() async throws {
         try await openPausedVideo(at: 5)

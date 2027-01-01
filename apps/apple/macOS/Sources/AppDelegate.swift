@@ -34,6 +34,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         true
     }
 
+    /// A TV playing the video would keep playing after Airlift quits, so quitting waits for it to
+    /// be told to stop.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        Task {
+            await player.model.stopRenderer(within: .seconds(2))
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     /// File > Open…, reached through the responder chain.
     @objc func openDocument(_ sender: Any?) {
         player.chooseVideo()

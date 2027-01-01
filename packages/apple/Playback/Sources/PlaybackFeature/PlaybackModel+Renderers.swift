@@ -30,6 +30,22 @@ extension PlaybackModel {
         }
     }
 
+    /// Stops the renderer playing the video, for quitting, which otherwise leaves it playing what
+    /// it buffered. Brings playback back to this Mac, paused, and returns once the renderer has
+    /// been told to stop, or after `limit`, so a TV that doesn't answer can't hold up quitting.
+    public func stopRenderer(within limit: Duration) async {
+        if case .renderer = destination {
+            returnToMac(stoppingRenderer: true, resuming: false)
+        }
+        guard let stop = pendingStop?.task else { return }
+        let deadline = Task {
+            try await Task.sleep(for: limit)
+            stop.cancel()
+        }
+        await stop.value
+        deadline.cancel()
+    }
+
     func startSession(on renderer: MediaRenderer, at position: TimeInterval, playing: Bool) {
         guard let publishedURL, let title else { return }
         session = RendererSession(
